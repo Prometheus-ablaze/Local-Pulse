@@ -1,0 +1,277 @@
+<Window x:Class="LocalPulse.App.Views.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Local Pulse — Your PC, understood"
+        Height="860" Width="1180" MinWidth="720" MinHeight="560"
+        Background="{StaticResource Bg}"
+        FontFamily="{StaticResource UiFont}" FontSize="{StaticResource BodySize}"
+        UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
+
+    <Window.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolToVis" />
+    </Window.Resources>
+
+    <DockPanel>
+        <!-- Header -->
+        <Border DockPanel.Dock="Top" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1" Padding="28,0">
+            <Grid Height="76">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Path Data="M2 17 H9 L13 7 L19 26 L23 17 H30" Stretch="None"
+                          Stroke="{StaticResource Accent}" StrokeThickness="2.5"
+                          StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                          Width="32" Height="32" VerticalAlignment="Center" />
+                    <TextBlock Text="Local Pulse" FontSize="22" FontWeight="SemiBold" Margin="12,0,0,0" VerticalAlignment="Center" />
+                </StackPanel>
+                <TextBlock Text="On your device. No cloud." Style="{StaticResource LabelText}"
+                           HorizontalAlignment="Right" VerticalAlignment="Center" />
+            </Grid>
+        </Border>
+
+        <!-- Footer -->
+        <Border DockPanel.Dock="Bottom" Padding="28,16">
+            <Grid>
+                <TextBlock Text="Local Pulse / v0.2" Style="{StaticResource LabelText}" HorizontalAlignment="Left" />
+                <TextBlock Text="Built for everyday speed &amp; multitasking" Style="{StaticResource LabelText}" HorizontalAlignment="Right" />
+            </Grid>
+        </Border>
+
+        <!-- Body -->
+        <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="28,28,28,0">
+            <StackPanel>
+                <!-- Heading + actions -->
+                <Grid Margin="0,0,0,20">
+                    <StackPanel>
+                        <TextBlock Text="A clearer view of your PC." Style="{StaticResource H1}" />
+                        <TextBlock Text="See what's busy. Understand what can help." Foreground="{StaticResource Muted}" Margin="0,8,0,0" />
+                    </StackPanel>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top">
+                        <Button x:Name="PauseButton" Content="{Binding PauseLabel}" Style="{StaticResource SecondaryButton}"
+                                Click="OnPauseClick" AutomationProperties.Name="Pause or resume display" />
+                        <Button x:Name="ExportButton" Content="Save report" Style="{StaticResource PrimaryButton}" Margin="10,0,0,0"
+                                IsEnabled="{Binding CanExport}" Click="OnExportClick" />
+                    </StackPanel>
+                </Grid>
+
+                <!-- Status line -->
+                <Grid Margin="0,0,0,12">
+                    <TextBlock Text="{Binding Status}" Foreground="{StaticResource Accent}" FontWeight="SemiBold" FontSize="13" />
+                    <TextBlock Text="{Binding Updated}" Style="{StaticResource LabelText}" HorizontalAlignment="Right" />
+                </Grid>
+
+                <!-- Warnings -->
+                <Border Background="{StaticResource WarnBg}" CornerRadius="7" Padding="16" Margin="0,0,0,20"
+                        Visibility="{Binding HasWarnings, Converter={StaticResource BoolToVis}}">
+                    <TextBlock Text="{Binding Warnings}" Foreground="{StaticResource Warn}" TextWrapping="Wrap" />
+                </Border>
+
+                <!-- Workspace: monitor + advice -->
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="1.7*" />
+                        <ColumnDefinition Width="28" />
+                        <ColumnDefinition Width="1*" MinWidth="290" />
+                    </Grid.ColumnDefinitions>
+
+                    <!-- Monitor panel -->
+                    <Border Grid.Column="0" Background="{StaticResource Surface}" BorderBrush="{StaticResource Line}"
+                            BorderThickness="1" CornerRadius="12" Padding="26">
+                        <StackPanel>
+                            <Grid Margin="0,0,0,22">
+                                <TextBlock Text="Resource activity" Style="{StaticResource H2}" />
+                                <TextBlock Text="Last 6 minutes" Style="{StaticResource LabelText}" HorizontalAlignment="Right" />
+                            </Grid>
+
+                            <!-- Metric selectors -->
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <RadioButton Grid.Column="0" GroupName="Metric" Style="{StaticResource MetricButton}"
+                                             IsChecked="{Binding IsCpuSelected, Mode=OneWay}" Checked="OnMetricChecked" Tag="cpu">
+                                    <StackPanel>
+                                        <TextBlock Text="CPU" FontWeight="SemiBold" FontSize="14" />
+                                        <TextBlock Text="{Binding CpuDisplay}" Style="{StaticResource Reading}" Margin="0,5" />
+                                        <TextBlock Text="Processing load" Style="{StaticResource LabelText}" FontSize="12" />
+                                    </StackPanel>
+                                </RadioButton>
+                                <RadioButton Grid.Column="1" GroupName="Metric" Style="{StaticResource MetricButton}"
+                                             IsChecked="{Binding IsMemorySelected, Mode=OneWay}" Checked="OnMetricChecked" Tag="memory">
+                                    <StackPanel>
+                                        <TextBlock Text="Memory" FontWeight="SemiBold" FontSize="14" />
+                                        <TextBlock Text="{Binding MemoryDisplay}" Style="{StaticResource Reading}" Margin="0,5" />
+                                        <TextBlock Text="{Binding MemoryDetail}" Style="{StaticResource LabelText}" FontSize="12" />
+                                    </StackPanel>
+                                </RadioButton>
+                                <RadioButton Grid.Column="2" GroupName="Metric" Style="{StaticResource MetricButton}"
+                                             IsChecked="{Binding IsGpuSelected, Mode=OneWay}" Checked="OnMetricChecked" Tag="gpu">
+                                    <StackPanel>
+                                        <TextBlock Text="GPU" FontWeight="SemiBold" FontSize="14" />
+                                        <TextBlock Text="{Binding GpuDisplay}" Style="{StaticResource Reading}" Margin="0,5" />
+                                        <TextBlock Text="Busiest GPU engine" Style="{StaticResource LabelText}" FontSize="12" />
+                                    </StackPanel>
+                                </RadioButton>
+                            </Grid>
+
+                            <Border BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Margin="0,22,0,0" Padding="0,24,0,0">
+                                <StackPanel>
+                                    <Grid>
+                                        <TextBlock Text="{Binding ChartTitle}" FontSize="16" FontWeight="SemiBold" />
+                                        <TextBlock Text="{Binding ChartCaption}" Style="{StaticResource LabelText}" FontSize="12"
+                                                   HorizontalAlignment="Right" TextAlignment="Right" />
+                                    </Grid>
+
+                                    <!-- Chart -->
+                                    <Grid Height="180" Margin="0,10,0,0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="32" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Grid.Column="0" VerticalAlignment="Stretch">
+                                            <TextBlock Text="100%" Style="{StaticResource LabelText}" FontSize="11" />
+                                            <TextBlock Text="50%" Style="{StaticResource LabelText}" FontSize="11" VerticalAlignment="Center" Margin="0,66" />
+                                            <TextBlock Text="0%" Style="{StaticResource LabelText}" FontSize="11" />
+                                        </StackPanel>
+                                        <Viewbox Grid.Column="1" Stretch="Fill">
+                                            <Canvas Width="600" Height="180">
+                                                <!-- dashed guides -->
+                                                <Path Stroke="{StaticResource Line}" StrokeThickness="1" StrokeDashArray="3 5"
+                                                      Data="M0,1 H600 M0,90 H600 M0,179 H600" />
+                                                <Path Stroke="{StaticResource Accent}" StrokeThickness="2" Data="{Binding ChartGeometry}" />
+                                            </Canvas>
+                                        </Viewbox>
+                                    </Grid>
+                                    <Grid Margin="46,8,0,0">
+                                        <TextBlock Text="6 minutes ago" Style="{StaticResource LabelText}" FontSize="11" HorizontalAlignment="Left" />
+                                        <TextBlock Text="Now" Style="{StaticResource LabelText}" FontSize="11" HorizontalAlignment="Right" />
+                                    </Grid>
+
+                                    <TextBlock Text="{Binding Hardware}" Style="{StaticResource LabelText}" FontSize="12"
+                                               TextWrapping="Wrap" Margin="0,16,0,0" />
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Advice panel -->
+                    <StackPanel Grid.Column="2">
+                        <Grid Margin="0,0,0,22">
+                            <TextBlock Text="What can help" Style="{StaticResource H2}" />
+                            <TextBlock Text="{Binding AdviceCount}" Foreground="{StaticResource Accent}" FontSize="13" HorizontalAlignment="Right" />
+                        </Grid>
+
+                        <!-- No-advice placeholder -->
+                        <StackPanel>
+                            <StackPanel.Style>
+                                <Style TargetType="StackPanel">
+                                    <Setter Property="Visibility" Value="Visible" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding HasAdvice}" Value="True">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </StackPanel.Style>
+                            <TextBlock Text="{Binding NoAdviceTitle}" FontWeight="SemiBold" FontSize="16" Margin="0,0,0,10" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding NoAdviceBody}" Foreground="{StaticResource Muted}" FontSize="14" TextWrapping="Wrap" />
+                        </StackPanel>
+
+                        <!-- Advice cards -->
+                        <ItemsControl ItemsSource="{Binding Advice}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Padding="0,20">
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="16" Margin="0,0,0,10" TextWrapping="Wrap" />
+                                            <TextBlock Text="{Binding Evidence}" Foreground="{StaticResource Warn}" FontSize="13" Margin="0,0,0,10" TextWrapping="Wrap" />
+                                            <TextBlock Text="{Binding Action}" FontSize="14" TextWrapping="Wrap" />
+                                            <Expander Header="Keep in mind" Margin="0,10,0,0" Foreground="{StaticResource Accent}">
+                                                <TextBlock Text="{Binding Note}" FontSize="13" Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,8,0,0" />
+                                            </Expander>
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <Border BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Padding="0,18,0,0" Margin="0,18,0,0">
+                            <StackPanel>
+                                <TextBlock Text="Evidence, then advice." FontWeight="SemiBold" FontSize="13" />
+                                <TextBlock Text="CPU and RAM suggestions require at least 30 seconds of observations. All changes are yours to make."
+                                           Foreground="{StaticResource Muted}" FontSize="13" TextWrapping="Wrap" Margin="0,6,0,0" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </Grid>
+
+                <!-- Process table -->
+                <StackPanel Margin="0,40,0,0">
+                    <Grid Margin="0,0,0,22">
+                        <StackPanel>
+                            <TextBlock Text="Where your resources go" Style="{StaticResource H2}" />
+                            <TextBlock Text="Running processes · accessible processes only · updates about every 10 seconds"
+                                       Style="{StaticResource LabelText}" Margin="0,6,0,0" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                            <TextBlock Text="Sort by" Style="{StaticResource LabelText}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                            <ComboBox x:Name="SortCombo" Width="140" SelectedIndex="0" SelectionChanged="OnSortChanged" MinHeight="40">
+                                <ComboBoxItem Content="Memory" Tag="memory" />
+                                <ComboBoxItem Content="CPU usage" Tag="cpu" />
+                            </ComboBox>
+                        </StackPanel>
+                    </Grid>
+
+                    <Border Background="{StaticResource Surface}" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="12">
+                        <DataGrid x:Name="ProcessGrid" ItemsSource="{Binding Processes}" AutoGenerateColumns="False"
+                                  HeadersVisibility="Column" GridLinesVisibility="Horizontal" Background="Transparent"
+                                  BorderThickness="0" RowBackground="Transparent" CanUserAddRows="False" CanUserDeleteRows="False"
+                                  IsReadOnly="True" HorizontalGridLinesBrush="{StaticResource Line}" FontSize="14"
+                                  AutomationProperties.Name="Running processes">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="Process" Binding="{Binding Name}" Width="*" />
+                                <DataGridTextColumn Header="PID" Binding="{Binding Pid}" Width="Auto" />
+                                <DataGridTextColumn Header="Memory (working set)" Binding="{Binding MemoryDisplay}" Width="Auto" />
+                                <DataGridTextColumn Header="CPU (whole PC)" Binding="{Binding CpuDisplay}" Width="Auto" />
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </Border>
+                    <Button x:Name="MoreButton" Content="{Binding MoreLabel}" Style="{StaticResource SecondaryButton}"
+                            HorizontalAlignment="Left" Margin="0,12,0,0" Background="Transparent" BorderThickness="0"
+                            Click="OnMoreClick" />
+                </StackPanel>
+
+                <!-- Drives -->
+                <StackPanel Margin="0,40,0,28">
+                    <Grid Margin="0,0,0,22">
+                        <TextBlock Text="Room to work" Style="{StaticResource H2}" />
+                        <TextBlock Text="Local drive space" Style="{StaticResource LabelText}" HorizontalAlignment="Right" />
+                    </Grid>
+                    <ItemsControl ItemsSource="{Binding Drives}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <WrapPanel />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Width="260" Margin="0,0,24,0" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Padding="0,16,0,0">
+                                    <StackPanel>
+                                        <Grid>
+                                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
+                                            <TextBlock Text="{Binding FreeDisplay}" HorizontalAlignment="Right" FontSize="14" />
+                                        </Grid>
+                                        <ProgressBar Minimum="0" Maximum="100" Value="{Binding UsedPercent, Mode=OneWay}"
+                                                     Height="12" Margin="0,12,0,0" Foreground="{StaticResource Accent}"
+                                                     Background="{StaticResource Soft}" BorderThickness="0" />
+                                        <TextBlock Text="{Binding UsageDisplay}" Foreground="{StaticResource Muted}" FontSize="13" Margin="0,6,0,0" />
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </StackPanel>
+        </ScrollViewer>
+    </DockPanel>
+</Window>

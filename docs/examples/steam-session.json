@@ -1,0 +1,67 @@
+{
+  "label": "EXAMPLE / TEST DATA — not a live reading",
+  "kind": "verification-session-sample",
+  "note": "Example test session captured with the original v1 prototype, kept to illustrate the before/after verification report format. Working sets include shared pages; their sum is not unique memory consumption. Steam was already running at the first observation, so there is no causal before/after baseline. Values are aggregate metrics only (no file paths or account identifiers).",
+  "records": [
+    {
+      "time": "2026-10-26T01:59:19.021Z",
+      "cpu": 24,
+      "memory": 94,
+      "availableMiB": 492,
+      "gpu": 80,
+      "steamProcesses": 10,
+      "steamWorkingSetsMiB": 1291,
+      "steamCpu": 13,
+      "recommendations": [
+        "memory",
+        "drive-C:"
+      ],
+      "collectorAgeSeconds": 8
+    },
+    {
+      "time": "2026-10-26T01:59:34.054Z",
+      "cpu": 32,
+      "memory": 90,
+      "availableMiB": 781,
+      "gpu": 7,
+      "steamProcesses": 10,
+      "steamWorkingSetsMiB": 1226,
+      "steamCpu": 0,
+      "recommendations": [
+        "memory",
+        "drive-C:"
+      ],
+      "collectorAgeSeconds": 2
+    },
+    {
+      "time": "2026-10-26T01:59:49.079Z",
+      "cpu": 17,
+      "memory": 89,
+      "availableMiB": 858,
+      "gpu": 7,
+      "steamProcesses": 10,
+      "steamWorkingSetsMiB": 1185,
+      "steamCpu": 0,
+      "recommendations": [
+        "memory",
+        "drive-C:"
+      ],
+      "collectorAgeSeconds": 7
+    },
+    {
+      "time": "2026-10-26T02:00:04.092Z",
+      "cpu": 14,
+      "memory": 92,
+      "availableMiB": 663,
+      "gpu": 7,
+      "steamProcesses": 10,
+      "steamWorkingSetsMiB": 1222,
+      "steamCpu": 0,
+      "recommendations": [
+        "memory",
+        "drive-C:"
+      ],
+      "collectorAgeSeconds": 1
+    }
+  ]
+}

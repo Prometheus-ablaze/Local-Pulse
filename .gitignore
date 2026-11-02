@@ -1,0 +1,88 @@
+## ============================================================================
+## Local Pulse — .gitignore
+## Standard .NET / Visual Studio ignores plus project-specific entries.
+## ============================================================================
+
+# ---- Build results ----
+[Dd]ebug/
+[Dd]ebugPublic/
+[Rr]elease/
+[Rr]eleases/
+x64/
+x86/
+[Ww][Ii][Nn]32/
+[Aa][Rr][Mm]/
+[Aa][Rr][Mm]64/
+bld/
+[Bb]in/
+[Oo]bj/
+[Ll]og/
+[Ll]ogs/
+
+# ---- Visual Studio / Rider / VS Code ----
+.vs/
+.vscode/
+*.rsuser
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+*.userprefs
+.idea/
+*.swp
+*.*~
+
+# ---- Build / publish output ----
+[Pp]ublish/
+publish/
+*.[Pp]ublish.xml
+*.app.publish/
+artifacts/
+*.binlog
+
+# ---- MSBuild / NuGet ----
+project.lock.json
+project.fragment.lock.json
+*.nuget.props
+*.nuget.targets
+*.nupkg
+*.snupkg
+# Keep the committed csproj PackageReferences; ignore restored packages only.
+[Pp]ackages/
+!**/packages/build/
+
+# ---- Test / coverage output ----
+[Tt]est[Rr]esult*/
+[Bb]uild[Ll]og.*
+*.trx
+*.coverage
+*.coveragexml
+coverage*.json
+coverage*.xml
+coverage*.info
+# Project-specific dev scratch (build logs, smoke dumps, screenshots).
+test-results/dotnet/
+
+# ---- Rider / ReSharper ----
+_ReSharper*/
+*.[Rr]e[Ss]harper
+*.DotSettings.user
+
+# ---- Local Pulse runtime data ----
+# User settings, saved sessions, and the action log live under %LOCALAPPDATA%.
+# Ignore any that are written into the working tree during manual runs.
+*.local.json
+
+# ---- Internal tooling metadata (excluded from the public repo) ----
+.impeccable/
+
+# ---- Node (legacy; the v1 prototype has been removed) ----
+node_modules/
+npm-debug.log*
+yarn-error.log*
+
+# ---- OS noise ----
+.DS_Store
+Thumbs.db
+ehthumbs.db
+desktop.ini
