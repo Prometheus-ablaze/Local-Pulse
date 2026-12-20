@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using LocalPulse.Core.Analysis;
 using LocalPulse.Core.Attribution;
+using LocalPulse.Core.Baseline;
 using LocalPulse.Core.Experiments;
 using LocalPulse.Core.Rules;
 using LocalPulse.Core.Telemetry;
@@ -31,6 +32,8 @@ public sealed record MonitorSnapshot
     public IReadOnlyList<(DateTimeOffset Time, double? Gpu)> GpuHistory { get; init; } = Array.Empty<(DateTimeOffset, double?)>();
     /// <summary>One plain-language sentence describing the verdict.</summary>
     public string Summary { get; init; } = "";
+    /// <summary>Comparison with this PC's own hourly history; null unless the user opted in.</summary>
+    public BaselineInsight? Baseline { get; init; }
 }
 
 /// <summary>
@@ -75,6 +78,41 @@ public sealed class MonitorService : IAsyncDisposable
     private string? _spikeError;
     private ExperimentSession? _experiment;
     private string? _experimentError;
+    private BaselineTracker? _baseline;
+    private string? _baselineError;
+
+    /// <summary>True while the opt-in hourly history is being recorded.</summary>
+    public bool BaselineEnabled
+    {
+        get { lock (_featureLock) return _baseline is not null; }
+    }
+
+    /// <summary>Start recording hourly aggregates to <paramref name="directory"/> (opt-in, local only).</summary>
+    public void EnableBaseline(string directory, int retentionDays = 30)
+    {
+        var tracker = new BaselineTracker(new HourlyStore(directory, retentionDays));
+        BaselineTracker? old;
+        lock (_featureLock)
+        {
+            old = _baseline;
+            _baseline = tracker;
+            _baselineError = null;
+        }
+        old?.Flush();
+    }
+
+    /// <summary>Stop recording. What was collected so far is saved first; nothing is deleted.</summary>
+    public void DisableBaseline()
+    {
+        BaselineTracker? old;
+        lock (_featureLock)
+        {
+            old = _baseline;
+            _baseline = null;
+            _baselineError = null;
+        }
+        old?.Flush();
+    }
 
     /// <summary>The experiment currently collecting samples, if any.</summary>
     public ExperimentSession? ActiveExperiment
@@ -140,10 +178,20 @@ public sealed class MonitorService : IAsyncDisposable
 
         IReadOnlyList<AppGroup> groups;
         ExperimentSession? experiment;
+        BaselineTracker? baseline;
         lock (_featureLock)
         {
             groups = _groups;
             experiment = _experiment;
+            baseline = _baseline;
+        }
+
+        if (baseline is not null)
+        {
+            string? err;
+            try { baseline.Add(sample); err = baseline.LastError; }
+            catch (Exception ex) { err = $"Hourly history unavailable ({ex.Message})"; }
+            lock (_featureLock) if (ReferenceEquals(_baseline, baseline)) _baselineError = err;
         }
 
         try
@@ -251,13 +299,24 @@ public sealed class MonitorService : IAsyncDisposable
 
         IReadOnlyList<AppGroup> apps;
         (DateTimeOffset, double?)[] gpuHistory;
-        string? ledgerError, experimentError;
+        string? ledgerError, experimentError, baselineError;
+        BaselineTracker? baselineTracker;
         lock (_featureLock)
         {
             apps = fresh ? _groups : Array.Empty<AppGroup>();
             gpuHistory = _gpuHistory.ToArray();
             ledgerError = _ledgerError;
             experimentError = _experimentError;
+            baselineTracker = _baseline;
+            baselineError = _baselineError;
+        }
+        if (baselineError is not null) notes.Add(baselineError);
+
+        BaselineInsight? baselineInsight = null;
+        if (baselineTracker is not null)
+        {
+            try { baselineInsight = baselineTracker.GetInsight(now); }
+            catch (Exception ex) { notes.Add($"Baseline comparison unavailable ({ex.Message})"); }
         }
         if (ledgerError is not null) notes.Add(ledgerError);
         if (experimentError is not null) notes.Add(experimentError);
@@ -298,6 +357,7 @@ public sealed class MonitorService : IAsyncDisposable
             Spikes = spikes,
             GpuHistory = gpuHistory,
             Summary = summary,
+            Baseline = baselineInsight,
         };
     }
 
@@ -310,6 +370,9 @@ public sealed class MonitorService : IAsyncDisposable
             if (_slowLoop is not null) await _slowLoop;
         }
         catch (OperationCanceledException) { }
+        BaselineTracker? baseline;
+        lock (_featureLock) baseline = _baseline;
+        baseline?.Flush();
         _cts?.Dispose();
         _system.Dispose();
         _detail.Dispose();

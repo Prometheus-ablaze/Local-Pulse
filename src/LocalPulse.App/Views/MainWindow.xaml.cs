@@ -42,6 +42,20 @@ public partial class MainWindow : Window
 
     private void OnExperimentClick(object sender, RoutedEventArgs e) => _vm.AdvanceExperiment();
 
+    private void OnHeatmapMetricChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (sender is System.Windows.Controls.ComboBox { SelectedItem: ComboBoxItem { Tag: string metric } })
+            _vm.HeatmapMetric = metric;
+    }
+
+    private void OnClearHistoryClick(object sender, RoutedEventArgs e)
+    {
+        var answer = System.Windows.MessageBox.Show(this,
+            "Delete the hourly history stored on this PC? This cannot be undone.",
+            "Local Pulse", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No);
+        if (answer == MessageBoxResult.Yes) _vm.ClearHistory();
+    }
+
     private void OnExportClick(object sender, RoutedEventArgs e)
     {
         var snap = _vm.LastSnapshot;

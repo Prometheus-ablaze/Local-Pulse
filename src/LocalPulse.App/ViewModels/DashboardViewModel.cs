@@ -17,7 +17,7 @@ namespace LocalPulse.App.ViewModels;
 /// Pausing stops display updates only; the underlying collectors keep running,
 /// matching the original app's "pause display" semantics.
 /// </summary>
-public sealed class DashboardViewModel : ObservableBase, IDisposable
+public sealed partial class DashboardViewModel : ObservableBase, IDisposable
 {
     private readonly MonitorService _monitor;
     private readonly DispatcherTimer _timer;
@@ -213,6 +213,7 @@ public sealed class DashboardViewModel : ObservableBase, IDisposable
         UpdateSpikes(snap);
         UpdateReceipts(snap);
         UpdateExperimentElapsed(snap.Now);
+        UpdateBaseline(snap);
         CanExport = true;
         Refreshed?.Invoke();
     }

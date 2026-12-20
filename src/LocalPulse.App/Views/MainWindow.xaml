@@ -310,6 +310,73 @@
                                 </StackPanel>
                             </StackPanel>
                         </Border>
+
+                        <!-- Opt-in hourly history: this PC's own normal range and weekly pattern -->
+                        <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="1"
+                                CornerRadius="12" Padding="20" Margin="0,24,0,0" AutomationProperties.Name="Your usual pattern">
+                            <StackPanel>
+                                <TextBlock Text="Your usual pattern" Style="{StaticResource H2}" />
+                                <CheckBox Content="Keep a local hourly history (30 days, this PC only)" IsChecked="{Binding RecordHistory, Mode=TwoWay}"
+                                          Margin="0,10,0,0" VerticalContentAlignment="Center" Foreground="{DynamicResource Ink}" />
+                                <TextBlock Text="{Binding BaselineStatus}" Style="{StaticResource LabelText}" Margin="0,6,0,0" TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding BaselineSummary}" FontSize="13" TextWrapping="Wrap" Margin="0,10,0,0">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Foreground" Value="{DynamicResource Ink}" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding BaselineIsNotice}" Value="True">
+                                                    <Setter Property="Foreground" Value="{DynamicResource Warn}" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                                <StackPanel Margin="0,14,0,0" Visibility="{Binding HasHeatmap, Converter={StaticResource BoolToVis}}">
+                                    <Grid Margin="0,0,0,8">
+                                        <TextBlock Text="Busiest moments by weekday and hour (p95)" Style="{StaticResource LabelText}"
+                                                   VerticalAlignment="Center" />
+                                        <ComboBox x:Name="HeatmapCombo" Width="110" SelectedIndex="0" HorizontalAlignment="Right"
+                                                  SelectionChanged="OnHeatmapMetricChanged" AutomationProperties.Name="Heatmap metric">
+                                            <ComboBoxItem Content="CPU" Tag="cpu" />
+                                            <ComboBoxItem Content="Memory" Tag="memory" />
+                                        </ComboBox>
+                                    </Grid>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <UniformGrid Grid.Column="0" Rows="7" Margin="0,0,6,0">
+                                            <TextBlock Text="Sun" FontSize="10" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" />
+                                            <TextBlock Text="Mon" FontSize="10" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" />
+                                            <TextBlock Text="Tue" FontSize="10" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" />
+                                            <TextBlock Text="Wed" FontSize="10" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" />
+                                            <TextBlock Text="Thu" FontSize="10" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" />
+                                            <TextBlock Text="Fri" FontSize="10" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" />
+                                            <TextBlock Text="Sat" FontSize="10" Foreground="{DynamicResource Muted}" VerticalAlignment="Center" />
+                                        </UniformGrid>
+                                        <ItemsControl Grid.Column="1" ItemsSource="{Binding HeatCells}" Focusable="False"
+                                                      AutomationProperties.Name="Hourly heatmap">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate>
+                                                    <UniformGrid Rows="7" Columns="24" />
+                                                </ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Border Height="12" Margin="1" CornerRadius="2" Background="{Binding Fill}"
+                                                            BorderBrush="{DynamicResource Line}" BorderThickness="1" ToolTip="{Binding Tooltip}" />
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </Grid>
+                                    <TextBlock Text="00:00 on the left, 23:00 on the right · darker means busier · outlined cells have no data yet"
+                                               FontSize="11" Foreground="{DynamicResource Muted}" TextWrapping="Wrap" Margin="0,6,0,0" />
+                                </StackPanel>
+                                <Button Content="Delete history" Style="{StaticResource SecondaryButton}" HorizontalAlignment="Left"
+                                        Margin="0,14,0,0" Click="OnClearHistoryClick" />
+                            </StackPanel>
+                        </Border>
                     </StackPanel>
                 </Grid>
 

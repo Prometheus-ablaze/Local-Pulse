@@ -49,7 +49,9 @@ public partial class App : System.Windows.Application
         _monitor = new MonitorService();
         _monitor.Start();
 
-        _vm = new DashboardViewModel(_monitor, _settings.SelectedMetric);
+        _vm = new DashboardViewModel(_monitor, _settings.SelectedMetric) { BaselineDirectory = AppPaths.BaselineDir };
+        _vm.RecordHistory = _settings.RecordHourlyHistory; // opt-in; off unless the user turned it on
+        _vm.RecordHistoryChanged += enabled => { _settings.RecordHourlyHistory = enabled; _settings.Save(); };
 
         _window = new MainWindow(_vm) { CloseToTray = _settings.CloseToTray };
         _window.HideToTrayRequested += OnHiddenToTray;

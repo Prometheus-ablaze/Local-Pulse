@@ -18,6 +18,9 @@ public sealed class AppSettings
     /// <summary>Selected chart metric to restore on launch ("cpu" | "memory" | "gpu").</summary>
     public string SelectedMetric { get; set; } = "cpu";
 
+    /// <summary>Opt-in: keep a local hourly history (30 days) to compare each hour with this PC's normal range.</summary>
+    public bool RecordHourlyHistory { get; set; }
+
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
 
     public static AppSettings Load()
