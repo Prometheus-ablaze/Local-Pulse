@@ -104,6 +104,28 @@ public class ProcessGroupingTests
     }
 }
 
+public class SelfExclusionTests
+{
+    private static readonly DateTimeOffset Now = DateTimeOffset.FromUnixTimeSeconds(1_000_000);
+
+    [Fact]
+    public void Excluded_pid_never_ranks_even_when_it_is_the_largest()
+    {
+        ProcessSample P(int pid, string name, double priv) => new()
+        {
+            Pid = pid, Name = name,
+            PrivateBytes = Metric.Valid(priv, "bytes", "t", Now, TimeSpan.Zero),
+            WorkingSet = Metric.Valid(priv, "bytes", "t", Now, TimeSpan.Zero),
+        };
+
+        var groups = ProcessGrouping.ByName(new[] { P(42, "LocalPulse", 900), P(7, "chrome", 300) }, excludePid: 42);
+
+        var top = groups.OrderByDescending(g => g.PrivateBytes).First();
+        Assert.Equal("chrome", top.Name);
+        Assert.DoesNotContain(groups, g => g.Name == "LocalPulse");
+    }
+}
+
 public class NarrativeTests
 {
     private static SeriesStats Stats(double mean, double max, int count = 60, double? current = null)

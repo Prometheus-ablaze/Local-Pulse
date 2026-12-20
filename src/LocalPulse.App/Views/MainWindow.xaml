@@ -437,7 +437,7 @@
                         </StackPanel>
 
                         <TextBlock DockPanel.Dock="Bottom" Style="{StaticResource Note}" Margin="0,12,0,0" MaxWidth="900"
-                                   Text="Click a column heading to sort, and Ctrl+C copies the selected rows. Working set includes pages shared between processes, so don't add those values up. Private bytes is closer to what each app costs on its own." />
+                                   Text="Click a column heading to sort, and Ctrl+C copies the selected rows. Working set includes pages shared between processes, so don't add those values up. Private bytes is closer to what each app costs on its own. Local Pulse lists itself in italics but leaves itself out of every ranking." />
 
                         <Border BorderBrush="{StaticResource Rule}" BorderThickness="1" CornerRadius="8" Padding="1">
                             <Grid>
@@ -447,9 +447,15 @@
                                         <DataGridTextColumn Header="Name" Binding="{Binding Name}" SortMemberPath="Name" Width="*" MinWidth="160">
                                             <DataGridTextColumn.ElementStyle>
                                                 <Style TargetType="TextBlock">
-                                                    <Setter Property="ToolTip" Value="{Binding Tooltip}" />
+                                                    <Setter Property="ToolTip" Value="{Binding FullTooltip}" />
                                                     <Setter Property="TextTrimming" Value="CharacterEllipsis" />
                                                     <Setter Property="VerticalAlignment" Value="Center" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsSelf}" Value="True">
+                                                            <Setter Property="Foreground" Value="{StaticResource Pencil}" />
+                                                            <Setter Property="FontStyle" Value="Italic" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
                                                 </Style>
                                             </DataGridTextColumn.ElementStyle>
                                         </DataGridTextColumn>

@@ -18,6 +18,9 @@ public sealed class DashboardViewModel : ObservableBase, IDisposable
     public const int TabOverview = 0, TabProcesses = 1, TabMemory = 2, TabStorage = 3, TabAdvice = 4, TabSources = 5;
     public static readonly int[] WindowChoices = { 60, 180, 360 };
 
+    /// <summary>Local Pulse's own process: shown in the table, but never ranked as a top consumer.</summary>
+    private static readonly int SelfPid = Environment.ProcessId;
+
     private readonly MonitorService _monitor;
     private readonly DispatcherTimer _timer;
 
@@ -350,7 +353,7 @@ public sealed class DashboardViewModel : ObservableBase, IDisposable
     }
 
     private IReadOnlyList<ProcessGroup> FreshGroups(MonitorSnapshot? snap)
-        => snap is { DetailsFresh: true, Details: { } d } ? ProcessGrouping.ByName(d.Processes) : Array.Empty<ProcessGroup>();
+        => snap is { DetailsFresh: true, Details: { } d } ? ProcessGrouping.ByName(d.Processes, excludePid: SelfPid) : Array.Empty<ProcessGroup>();
 
     private void UpdateTopApps(MonitorSnapshot snap)
     {
@@ -441,6 +444,7 @@ public sealed class DashboardViewModel : ObservableBase, IDisposable
 
         var keep = new HashSet<string>();
         var byKey = Processes.ToDictionary(r => r.Key);
+        string? selfName = all.FirstOrDefault(p => p.Pid == SelfPid)?.Name;
 
         if (GroupByApp)
         {
@@ -451,6 +455,7 @@ public sealed class DashboardViewModel : ObservableBase, IDisposable
                 keep.Add(key);
                 if (!byKey.TryGetValue(key, out var row)) { row = new ProcessRow(key); Processes.Add(row); }
                 row.UpdateFrom(g);
+                row.IsSelf = selfName is not null && g.Name.Equals(selfName, StringComparison.OrdinalIgnoreCase);
             }
         }
         else
@@ -461,18 +466,21 @@ public sealed class DashboardViewModel : ObservableBase, IDisposable
                 keep.Add(p.IdentityKey);
                 if (!byKey.TryGetValue(p.IdentityKey, out var row)) { row = new ProcessRow(p.IdentityKey); Processes.Add(row); }
                 row.UpdateFrom(p);
+                row.IsSelf = p.Pid == SelfPid;
             }
         }
 
         for (int i = Processes.Count - 1; i >= 0; i--)
             if (!keep.Contains(Processes[i].Key)) Processes.RemoveAt(i);
 
-        double maxCpu = Processes.Select(r => r.Cpu ?? 0).DefaultIfEmpty(0).Max();
-        double maxPrivate = Processes.Select(r => r.Private ?? 0).DefaultIfEmpty(0).Max();
+        // Scale bars and pick leaders from other apps only; Local Pulse is listed but not ranked.
+        var ranked = Processes.Where(r => !r.IsSelf).ToList();
+        double maxCpu = ranked.Select(r => r.Cpu ?? 0).DefaultIfEmpty(0).Max();
+        double maxPrivate = ranked.Select(r => r.Private ?? 0).DefaultIfEmpty(0).Max();
         foreach (var r in Processes) r.SetScale(maxCpu, maxPrivate);
 
         int processCount = all.Count;
-        int appCount = fresh ? ProcessGrouping.ByName(all).Count : 0;
+        int appCount = fresh ? ProcessGrouping.ByName(all).Count : 0; // includes Local Pulse: it is running
         ProcessesBadge = fresh ? processCount.ToString() : Format.Missing;
 
         if (!fresh)
@@ -482,8 +490,8 @@ public sealed class DashboardViewModel : ObservableBase, IDisposable
             return;
         }
 
-        var topCpu = Processes.Where(r => r.Cpu is not null).OrderByDescending(r => r.Cpu).FirstOrDefault();
-        var topMem = Processes.Where(r => r.Private is not null).OrderByDescending(r => r.Private).FirstOrDefault();
+        var topCpu = ranked.Where(r => r.Cpu is not null).OrderByDescending(r => r.Cpu).FirstOrDefault();
+        var topMem = ranked.Where(r => r.Private is not null).OrderByDescending(r => r.Private).FirstOrDefault();
         ProcessesTitle = topCpu is not null && topMem is not null && topCpu.Cpu >= 0.5
             ? (topCpu.Key == topMem.Key
                 ? $"{topCpu.Name} leads on both CPU and memory"

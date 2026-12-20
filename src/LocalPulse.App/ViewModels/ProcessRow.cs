@@ -52,7 +52,20 @@ public sealed class ProcessRow : ObservableBase
     public string WorkingSetDisplay { get => _workingSetDisplay; private set => Set(ref _workingSetDisplay, value); }
 
     private string _tooltip = "";
-    public string Tooltip { get => _tooltip; private set => Set(ref _tooltip, value); }
+    public string Tooltip { get => _tooltip; private set { if (Set(ref _tooltip, value)) Raise(nameof(FullTooltip)); } }
+
+    private bool _isSelf;
+    /// <summary>This row is Local Pulse itself. It stays visible but is left out of rankings.</summary>
+    public bool IsSelf
+    {
+        get => _isSelf;
+        set { if (Set(ref _isSelf, value)) Raise(nameof(FullTooltip)); }
+    }
+
+    /// <summary>Path tooltip, plus a note on the monitor's own row.</summary>
+    public string FullTooltip => IsSelf
+        ? Tooltip + "\nThis is Local Pulse itself. It isn't counted in the busiest or largest app rankings."
+        : Tooltip;
 
     public double? Cpu => _cpu;
     public double? Private => _private;

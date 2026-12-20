@@ -27,10 +27,15 @@ public sealed record ProcessGroup
 
 public static class ProcessGrouping
 {
-    /// <summary>Group processes by name (case-insensitive), keeping unreadable values as null.</summary>
-    public static IReadOnlyList<ProcessGroup> ByName(IEnumerable<ProcessSample> processes)
+    /// <summary>
+    /// Group processes by name (case-insensitive), keeping unreadable values as null.
+    /// Pass <paramref name="excludePid"/> to leave one process out, e.g. the monitor itself
+    /// so it never ranks as a top consumer of the resources it is measuring.
+    /// </summary>
+    public static IReadOnlyList<ProcessGroup> ByName(IEnumerable<ProcessSample> processes, int? excludePid = null)
     {
         return processes
+            .Where(p => p.Pid != excludePid)
             .GroupBy(p => p.Name, StringComparer.OrdinalIgnoreCase)
             .Select(g => new ProcessGroup
             {
