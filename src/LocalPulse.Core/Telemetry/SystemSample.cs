@@ -36,6 +36,18 @@ public sealed record SystemSample
     /// <summary>Busiest GPU engine activity, percent (0..100).</summary>
     public Metric Gpu { get; init; } = DefaultUnavailable("percent", "n/a");
 
+    /// <summary>Threads waiting for a processor (System\Processor Queue Length). Contract field.</summary>
+    public Metric ProcessorQueueLength { get; init; } = DefaultUnavailable("threads", "n/a");
+
+    /// <summary>Percent of time the disks were busy (PhysicalDisk(_Total)\% Disk Time). Contract field.</summary>
+    public Metric DiskTimePercent { get; init; } = DefaultUnavailable("percent", "n/a");
+
+    /// <summary>Average disk queue length (PhysicalDisk(_Total)\Avg. Disk Queue Length). Contract field.</summary>
+    public Metric DiskQueueLength { get; init; } = DefaultUnavailable("requests", "n/a");
+
+    /// <summary>Disk transfers per second (IOPS). Contract field.</summary>
+    public Metric DiskTransfersPerSec { get; init; } = DefaultUnavailable("transfers/s", "n/a");
+
     private static Metric DefaultUnavailable(string unit, string source)
         => Metric.Unavailable(unit, source, DateTimeOffset.MinValue, TimeSpan.Zero);
 }
