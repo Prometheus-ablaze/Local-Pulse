@@ -50,6 +50,8 @@ public class FoundationTests
 
         var first = DetailCollector.RunGuarded(key, null, Work, TimeSpan.FromMilliseconds(50));
         Assert.Null(first); // timed out, still running
+        // The pool may not have scheduled the work yet under parallel test load.
+        Assert.True(SpinWait.SpinUntil(() => Volatile.Read(ref starts) == 1, TimeSpan.FromSeconds(5)));
 
         var issues = new List<string>();
         var second = DetailCollector.RunGuarded(key, issues, Work, TimeSpan.FromMilliseconds(50));
