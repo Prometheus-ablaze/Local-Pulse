@@ -47,7 +47,7 @@ public partial class App : System.Windows.Application
         _monitor = new MonitorService();
         _monitor.Start();
 
-        _vm = new DashboardViewModel(_monitor, _settings.SelectedMetric);
+        _vm = new DashboardViewModel(_monitor, _settings.SelectedTab, _settings.WindowSeconds);
 
         _window = new MainWindow(_vm) { CloseToTray = _settings.CloseToTray };
         _window.HideToTrayRequested += OnHiddenToTray;
@@ -74,8 +74,8 @@ public partial class App : System.Windows.Application
 
     private void OnHiddenToTray()
     {
-        // Persist the currently selected metric when retreating to the tray.
-        if (_vm is not null) { _settings.SelectedMetric = _vm.SelectedMetric; _settings.Save(); }
+        // Persist the selected tab and window when retreating to the tray.
+        if (_vm is not null) { _settings.SelectedTab = _vm.SelectedTab; _settings.WindowSeconds = _vm.WindowSeconds; _settings.Save(); }
     }
 
     private void OnStartWithWindowsToggled(bool enabled)
@@ -97,7 +97,7 @@ public partial class App : System.Windows.Application
 
     private void ExitApp()
     {
-        if (_vm is not null) { _settings.SelectedMetric = _vm.SelectedMetric; _settings.Save(); }
+        if (_vm is not null) { _settings.SelectedTab = _vm.SelectedTab; _settings.WindowSeconds = _vm.WindowSeconds; _settings.Save(); }
         Shutdown();
     }
 

@@ -37,6 +37,26 @@ This is an active migration from the original Node + browser prototype to a nati
 classifier, app grouping with guided (confirmed, reversible) actions, startup and
 storage review, and a before/after verification workflow.
 
+## Using the dashboard
+
+Six tabs down the left side. Each tab shows its own live reading, so the tab list
+works as a status board:
+
+| Tab | What it answers |
+|-----|-----------------|
+| Overview | A plain-language headline written from the data, then CPU, memory, commit charge and GPU on one shared time axis, with average, 95th percentile, peak and time above 85%. |
+| Processes | Every accessible process, or grouped by app. Filter, sort any column, Ctrl+C to copy rows. |
+| Memory | Physical memory, commit charge against its limit, hard page faults, and the largest apps by private bytes. |
+| Storage | Each drive's used space against the 15% free review line. |
+| Advice | Suggestions with their evidence, confidence, and how to check whether a change helped. |
+| Data sources | Where each reading comes from and whether Windows is sharing it right now. |
+
+Choose 1, 3 or 6 minutes at the top right; charts and statistics follow it. Hover
+any chart to read a point.
+
+Shortcuts: Ctrl+1 to Ctrl+6 switch tabs, Ctrl+F filters processes, Ctrl+G toggles
+grouping, Ctrl+P pauses the display, Ctrl+S saves a report.
+
 ## Requirements
 
 - Windows 10 or 11 (x64)

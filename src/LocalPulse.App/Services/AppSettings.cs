@@ -15,8 +15,11 @@ public sealed class AppSettings
     /// <summary>Minimize to tray instead of closing when the window's X is clicked.</summary>
     public bool CloseToTray { get; set; } = true;
 
-    /// <summary>Selected chart metric to restore on launch ("cpu" | "memory" | "gpu").</summary>
-    public string SelectedMetric { get; set; } = "cpu";
+    /// <summary>Dashboard tab to restore on launch (0 = Overview).</summary>
+    public int SelectedTab { get; set; }
+
+    /// <summary>Chart and statistics window in seconds: 60, 180 or 360.</summary>
+    public int WindowSeconds { get; set; } = 360;
 
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
 
