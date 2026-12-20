@@ -1,4 +1,7 @@
 using System.Collections.Concurrent;
+using LocalPulse.Core.Analysis;
+using LocalPulse.Core.Attribution;
+using LocalPulse.Core.Experiments;
 using LocalPulse.Core.Rules;
 using LocalPulse.Core.Telemetry;
 
@@ -15,6 +18,19 @@ public sealed record MonitorSnapshot
     public required DateTimeOffset Now { get; init; }
     public string CpuModel { get; init; } = "Processor";
     public int LogicalProcessors { get; init; }
+
+    /// <summary>Current bottleneck verdict; null when the classifier is unavailable.</summary>
+    public BottleneckVerdict? Verdict { get; init; }
+    /// <summary>Latest processes grouped by app.</summary>
+    public IReadOnlyList<AppGroup> Apps { get; init; } = Array.Empty<AppGroup>();
+    /// <summary>Cumulative per-app cost for this session.</summary>
+    public IReadOnlyList<AppReceipt> Receipts { get; init; } = Array.Empty<AppReceipt>();
+    /// <summary>Recent CPU spikes with their top contributors.</summary>
+    public IReadOnlyList<SpikeMark> Spikes { get; init; } = Array.Empty<SpikeMark>();
+    /// <summary>GPU readings on the slow cadence (null = no usable reading).</summary>
+    public IReadOnlyList<(DateTimeOffset Time, double? Gpu)> GpuHistory { get; init; } = Array.Empty<(DateTimeOffset, double?)>();
+    /// <summary>One plain-language sentence describing the verdict.</summary>
+    public string Summary { get; init; } = "";
 }
 
 /// <summary>
@@ -32,6 +48,7 @@ public sealed class MonitorService : IAsyncDisposable
     public static readonly TimeSpan SlowInterval = TimeSpan.FromSeconds(10);
     public static readonly TimeSpan DetailStaleness = TimeSpan.FromSeconds(35);
     private const int HistoryLimit = 120;
+    private const int GpuHistoryLimit = 36; // 36 x 10s = 6 minutes
 
     private readonly SystemCollector _system = new(FastInterval);
     private readonly DetailCollector _detail = new();
@@ -45,6 +62,48 @@ public sealed class MonitorService : IAsyncDisposable
     private Task? _fastLoop;
     private Task? _slowLoop;
     private readonly Func<DateTimeOffset> _clock;
+
+    // v0.3 analysis features. Each is guarded so one failure leaves the rest working.
+    private readonly ReceiptLedger _ledger = new();
+    private readonly SpikeRecorder _spikes = new();
+    private readonly AdviceStabilizer _stabilizer = new();
+    private readonly BottleneckClassifier _classifier = new();
+    private readonly object _featureLock = new();
+    private readonly Queue<(DateTimeOffset Time, double? Gpu)> _gpuHistory = new();
+    private IReadOnlyList<AppGroup> _groups = Array.Empty<AppGroup>();
+    private string? _ledgerError;
+    private string? _spikeError;
+    private ExperimentSession? _experiment;
+    private string? _experimentError;
+
+    /// <summary>The experiment currently collecting samples, if any.</summary>
+    public ExperimentSession? ActiveExperiment
+    {
+        get { lock (_featureLock) return _experiment; }
+    }
+
+    /// <summary>Start a new before/after experiment; the baseline begins now.</summary>
+    public ExperimentSession StartExperiment()
+    {
+        var session = new ExperimentSession();
+        session.StartBaseline(_clock());
+        lock (_featureLock)
+        {
+            _experiment = session;
+            _experimentError = null;
+        }
+        return session;
+    }
+
+    /// <summary>Stop feeding samples to the active experiment (after Finish, or on cancel).</summary>
+    public void StopExperiment()
+    {
+        lock (_featureLock)
+        {
+            _experiment = null;
+            _experimentError = null;
+        }
+    }
 
     public MonitorService(Func<DateTimeOffset>? clock = null)
     {
@@ -78,6 +137,30 @@ public sealed class MonitorService : IAsyncDisposable
         var sample = _system.Sample(now);
         _history.Enqueue(sample);
         while (_history.Count > HistoryLimit && _history.TryDequeue(out _)) { }
+
+        IReadOnlyList<AppGroup> groups;
+        ExperimentSession? experiment;
+        lock (_featureLock)
+        {
+            groups = _groups;
+            experiment = _experiment;
+        }
+
+        try
+        {
+            lock (_spikes) _spikes.Observe(now, sample.Cpu.IsUsable ? sample.Cpu.Value : null, groups);
+            _spikeError = null;
+        }
+        catch (Exception ex) { _spikeError = $"Spike recorder unavailable ({ex.Message})"; }
+
+        if (experiment is not null)
+        {
+            try
+            {
+                lock (experiment) experiment.Add(sample);
+            }
+            catch (Exception ex) { lock (_featureLock) _experimentError = $"Experiment sampling failed ({ex.Message})"; }
+        }
     }
 
     private async Task RunSlow(CancellationToken token)
@@ -105,6 +188,24 @@ public sealed class MonitorService : IAsyncDisposable
             {
                 _details = snapshot;
                 _collectorError = snapshot.Issues.Count > 0 ? string.Join(" · ", snapshot.Issues) : null;
+            }
+
+            IReadOnlyList<AppGroup> groups = Array.Empty<AppGroup>();
+            string? ledgerError = null;
+            try
+            {
+                groups = AppGrouper.Group(snapshot.Processes);
+                lock (_ledger) _ledger.Record(groups, now, SlowInterval);
+            }
+            catch (Exception ex) { ledgerError = $"App grouping unavailable ({ex.Message})"; }
+
+            double? gpu = snapshot.Gpu.IsUsable ? snapshot.Gpu.Value : null;
+            lock (_featureLock)
+            {
+                _groups = groups;
+                _ledgerError = ledgerError;
+                _gpuHistory.Enqueue((now, gpu));
+                while (_gpuHistory.Count > GpuHistoryLimit) _gpuHistory.Dequeue();
             }
         }
         catch (Exception ex)
@@ -140,6 +241,46 @@ public sealed class MonitorService : IAsyncDisposable
         // feed the rule engine the same history and details it would have seen.
         var advice = RuleEngine.Suggest(history, fresh ? details : null, now);
 
+        var notes = new List<string>();
+        try { advice = _stabilizer.Stabilize(advice, history, now); }
+        catch (Exception ex) { notes.Add($"Advice smoothing unavailable ({ex.Message})"); }
+
+        BottleneckVerdict? verdict = null;
+        try { verdict = _classifier.Classify(history, now); }
+        catch (Exception ex) { notes.Add($"Bottleneck classifier unavailable ({ex.Message})"); }
+
+        IReadOnlyList<AppGroup> apps;
+        (DateTimeOffset, double?)[] gpuHistory;
+        string? ledgerError, experimentError;
+        lock (_featureLock)
+        {
+            apps = fresh ? _groups : Array.Empty<AppGroup>();
+            gpuHistory = _gpuHistory.ToArray();
+            ledgerError = _ledgerError;
+            experimentError = _experimentError;
+        }
+        if (ledgerError is not null) notes.Add(ledgerError);
+        if (experimentError is not null) notes.Add(experimentError);
+        if (_spikeError is { } se) notes.Add(se);
+
+        string summary = "";
+        if (verdict is not null)
+        {
+            try { summary = SummaryWriter.Write(verdict, apps); }
+            catch (Exception ex) { notes.Add($"Summary unavailable ({ex.Message})"); }
+        }
+
+        IReadOnlyList<AppReceipt> receipts = Array.Empty<AppReceipt>();
+        try { lock (_ledger) receipts = _ledger.Receipts.ToArray(); }
+        catch (Exception ex) { if (ledgerError is null) notes.Add($"Receipts unavailable ({ex.Message})"); }
+
+        IReadOnlyList<SpikeMark> spikes = Array.Empty<SpikeMark>();
+        try { lock (_spikes) spikes = _spikes.Marks.ToArray(); }
+        catch (Exception ex) { if (_spikeError is null) notes.Add($"Spike marks unavailable ({ex.Message})"); }
+
+        if (notes.Count > 0)
+            error = string.IsNullOrEmpty(error) ? string.Join(" · ", notes) : error + " · " + string.Join(" · ", notes);
+
         var hardware = details?.Hardware;
         return new MonitorSnapshot
         {
@@ -151,6 +292,12 @@ public sealed class MonitorService : IAsyncDisposable
             Now = now,
             CpuModel = string.IsNullOrWhiteSpace(hardware?.Cpu) ? "Processor" : hardware!.Cpu!,
             LogicalProcessors = Environment.ProcessorCount,
+            Verdict = verdict,
+            Apps = apps,
+            Receipts = receipts,
+            Spikes = spikes,
+            GpuHistory = gpuHistory,
+            Summary = summary,
         };
     }
 

@@ -40,6 +40,8 @@ public partial class MainWindow : Window
 
     private void OnMoreClick(object sender, RoutedEventArgs e) => _vm.ExpandedProcesses = !_vm.ExpandedProcesses;
 
+    private void OnExperimentClick(object sender, RoutedEventArgs e) => _vm.AdvanceExperiment();
+
     private void OnExportClick(object sender, RoutedEventArgs e)
     {
         var snap = _vm.LastSnapshot;
@@ -64,6 +66,12 @@ public partial class MainWindow : Window
             detailsFresh = snap.DetailsFresh,
             collectorError = snap.CollectorError,
             advice = snap.Advice,
+            verdict = snap.Verdict is { } v
+                ? new { state = v.State.ToString(), headline = v.Headline, evidence = v.Evidence, since = v.Since }
+                : null,
+            summary = snap.Summary,
+            receipts = snap.Receipts,
+            spikes = snap.Spikes,
             history = snap.History,
             details = snap.Details,
         };

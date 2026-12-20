@@ -1,7 +1,10 @@
 using System.Collections.ObjectModel;
 using System.Windows.Media;
 using System.Windows.Threading;
+using LocalPulse.Core.Analysis;
+using LocalPulse.Core.Attribution;
 using LocalPulse.Core.Collection;
+using LocalPulse.Core.Experiments;
 using LocalPulse.Core.Telemetry;
 
 namespace LocalPulse.App.ViewModels;
@@ -73,6 +76,79 @@ public sealed class DashboardViewModel : ObservableBase, IDisposable
     private string _chartCaption = "History builds while the monitor runs";
     public string ChartCaption { get => _chartCaption; private set => Set(ref _chartCaption, value); }
 
+    // ---- bottleneck verdict (T9a/T9b, T16) ----
+    private string _verdictHeadline = "Still gathering readings…";
+    public string VerdictHeadline { get => _verdictHeadline; private set => Set(ref _verdictHeadline, value); }
+
+    private string _verdictLabel = "Gathering";
+    public string VerdictLabel { get => _verdictLabel; private set => Set(ref _verdictLabel, value); }
+
+    private string _verdictSince = "";
+    public string VerdictSince { get => _verdictSince; private set => Set(ref _verdictSince, value); }
+
+    private IReadOnlyList<string> _verdictEvidence = Array.Empty<string>();
+    public IReadOnlyList<string> VerdictEvidence { get => _verdictEvidence; private set => Set(ref _verdictEvidence, value); }
+
+    private string _summaryText = "";
+    public string SummaryText { get => _summaryText; private set { if (Set(ref _summaryText, value)) Raise(nameof(HasSummary)); } }
+    public bool HasSummary => !string.IsNullOrWhiteSpace(SummaryText);
+
+    private bool _verdictIsNotice;
+    /// <summary>True when the verdict names a bottleneck (shown with the amber notice colour).</summary>
+    public bool VerdictIsNotice { get => _verdictIsNotice; private set => Set(ref _verdictIsNotice, value); }
+
+    /// <summary>Verdict state for the tray tint; null while no verdict is available.</summary>
+    public BottleneckState? VerdictState { get; private set; }
+
+    /// <summary>Raised after each display refresh so the tray can follow the verdict.</summary>
+    public event Action? Refreshed;
+
+    // ---- blame strip (T11) ----
+    private Geometry _spikeGeometry = Geometry.Empty;
+    public Geometry SpikeGeometry { get => _spikeGeometry; private set => Set(ref _spikeGeometry, value); }
+
+    private IReadOnlyList<string> _spikeLines = Array.Empty<string>();
+    public IReadOnlyList<string> SpikeLines { get => _spikeLines; private set { if (Set(ref _spikeLines, value)) Raise(nameof(HasSpikes)); } }
+    public bool HasSpikes => SpikeLines.Count > 0;
+
+    // ---- receipts + grouped processes (T13) ----
+    private IReadOnlyList<ReceiptRow> _receipts = Array.Empty<ReceiptRow>();
+    public IReadOnlyList<ReceiptRow> Receipts { get => _receipts; private set { if (Set(ref _receipts, value)) Raise(nameof(HasReceipts)); } }
+    public bool HasReceipts => Receipts.Count > 0;
+
+    private IReadOnlyList<AppRow> _appRows = Array.Empty<AppRow>();
+    public IReadOnlyList<AppRow> AppRows { get => _appRows; private set => Set(ref _appRows, value); }
+
+    private bool _groupByApp;
+    public bool GroupByApp
+    {
+        get => _groupByApp;
+        set { if (Set(ref _groupByApp, value)) { Raise(nameof(ShowProcessRows)); UpdateProcesses(_lastSnapshot); } }
+    }
+    public bool ShowProcessRows => !GroupByApp;
+
+    // ---- experiment mode (T19) ----
+    private enum ExperimentStep { None, Baseline, Change, After, Complete }
+    private ExperimentStep _step = ExperimentStep.None;
+    private ExperimentSession? _experiment;
+    private DateTimeOffset _stepStarted;
+
+    private string _experimentButton = "Start baseline";
+    public string ExperimentButton { get => _experimentButton; private set => Set(ref _experimentButton, value); }
+
+    private string _experimentInstructions = "Measure before and after one change you make yourself, then compare the readings.";
+    public string ExperimentInstructions { get => _experimentInstructions; private set => Set(ref _experimentInstructions, value); }
+
+    private string _experimentElapsed = "";
+    public string ExperimentElapsed { get => _experimentElapsed; private set => Set(ref _experimentElapsed, value); }
+
+    private IReadOnlyList<ExperimentRow> _experimentRows = Array.Empty<ExperimentRow>();
+    public IReadOnlyList<ExperimentRow> ExperimentRows { get => _experimentRows; private set { if (Set(ref _experimentRows, value)) Raise(nameof(HasExperimentReport)); } }
+    public bool HasExperimentReport => ExperimentRows.Count > 0;
+
+    private string _experimentSummary = "";
+    public string ExperimentSummary { get => _experimentSummary; private set => Set(ref _experimentSummary, value); }
+
     // ---- controls ----
     private bool _paused;
     public bool Paused
@@ -133,7 +209,199 @@ public sealed class DashboardViewModel : ObservableBase, IDisposable
         UpdateProcesses(snap);
         UpdateAdvice(snap);
         UpdateDrives(snap);
+        UpdateVerdict(snap);
+        UpdateSpikes(snap);
+        UpdateReceipts(snap);
+        UpdateExperimentElapsed(snap.Now);
         CanExport = true;
+        Refreshed?.Invoke();
+    }
+
+    private static string StateLabel(BottleneckState state) => state switch
+    {
+        BottleneckState.Idle => "No constraint",
+        BottleneckState.CpuBound => "Processor-bound",
+        BottleneckState.MemoryPressured => "Memory pressure",
+        BottleneckState.DiskBound => "Disk-bound",
+        BottleneckState.Mixed => "Mixed pressure",
+        _ => "Gathering",
+    };
+
+    private void UpdateVerdict(MonitorSnapshot snap)
+    {
+        var v = snap.Verdict;
+        VerdictState = v?.State;
+        if (v is null || v.State == BottleneckState.InsufficientEvidence)
+        {
+            VerdictHeadline = v is not null && !string.IsNullOrWhiteSpace(v.Headline) && v.State == BottleneckState.InsufficientEvidence
+                ? v.Headline
+                : "Still gathering readings…";
+            VerdictLabel = "Gathering";
+            VerdictSince = "";
+            VerdictEvidence = v?.Evidence ?? Array.Empty<string>();
+            VerdictIsNotice = false;
+        }
+        else
+        {
+            VerdictHeadline = v.Headline;
+            VerdictLabel = StateLabel(v.State);
+            VerdictSince = $"since {v.Since.LocalDateTime:HH:mm}";
+            VerdictEvidence = v.Evidence;
+            VerdictIsNotice = v.State != BottleneckState.Idle;
+        }
+        SummaryText = snap.Summary ?? "";
+    }
+
+    /// <summary>Tray tooltip text: the verdict headline, cut to the NotifyIcon limit of 63 characters.</summary>
+    public string TrayText
+    {
+        get
+        {
+            var text = VerdictState is null or BottleneckState.InsufficientEvidence
+                ? "Local Pulse · still gathering readings"
+                : $"Local Pulse · {VerdictHeadline}";
+            return text.Length <= 63 ? text : text[..62] + "…";
+        }
+    }
+
+    private double ChartEnd(MonitorSnapshot snap)
+        => (snap.History.Count > 0 ? snap.History[^1].Time : snap.Now).ToUnixTimeMilliseconds();
+
+    private static double ChartX(double end, DateTimeOffset t)
+        => 600 * (1 - (end - t.ToUnixTimeMilliseconds()) / 360000.0);
+
+    private void UpdateSpikes(MonitorSnapshot snap)
+    {
+        double end = ChartEnd(snap);
+        var geometry = new StreamGeometry();
+        using (var ctx = geometry.Open())
+        {
+            foreach (var spike in snap.Spikes)
+            {
+                double x = ChartX(end, spike.Time);
+                if (x < 0 || x > 600) continue;
+                ctx.BeginFigure(new System.Windows.Point(x, 1), false, false);
+                ctx.LineTo(new System.Windows.Point(x, 13), true, false);
+            }
+        }
+        geometry.Freeze();
+        SpikeGeometry = geometry;
+
+        SpikeLines = snap.Spikes
+            .OrderByDescending(s => s.Time)
+            .Take(3)
+            .Select(s =>
+            {
+                var who = string.Join(", ", s.Top.Take(3).Select(c => $"{c.App} {c.CpuPercent:0}%"));
+                var line = $"{s.Time.LocalDateTime:HH:mm} · {s.Cpu:0}%";
+                return string.IsNullOrEmpty(who) ? line : $"{line} · {who}";
+            })
+            .ToList();
+    }
+
+    private static string MiB(double? bytes) => bytes is { } b ? $"{b / 1048576.0:0} MiB" : "—";
+
+    private void UpdateReceipts(MonitorSnapshot snap)
+    {
+        Receipts = snap.Receipts
+            .OrderByDescending(r => r.CpuSeconds)
+            .Take(8)
+            .Select(r => new ReceiptRow(
+                r.DisplayName,
+                $"{r.CpuSeconds / 60.0:0.00}",
+                MiB(r.PeakPrivateBytes),
+                $"{r.AverageCpuPercent:0.0}%"))
+            .ToList();
+    }
+
+    // ---- experiment mode ----
+
+    /// <summary>Advance the before/after test one step. Nothing on the PC is changed by this.</summary>
+    public void AdvanceExperiment()
+    {
+        var now = DateTimeOffset.Now;
+        try
+        {
+            switch (_step)
+            {
+                case ExperimentStep.None:
+                case ExperimentStep.Complete:
+                    _experiment = _monitor.StartExperiment();
+                    ExperimentRows = Array.Empty<ExperimentRow>();
+                    ExperimentSummary = "";
+                    _step = ExperimentStep.Baseline;
+                    _stepStarted = now;
+                    ExperimentButton = "I've made my change";
+                    ExperimentInstructions = "Baseline running. Keep working normally for 2 minutes. Then make one change yourself (for example, close an app) and press \"I've made my change\".";
+                    break;
+                case ExperimentStep.Baseline:
+                    lock (_experiment!) _experiment.MarkChange(now);
+                    _step = ExperimentStep.Change;
+                    _stepStarted = now;
+                    ExperimentButton = "Start after-measurement";
+                    ExperimentInstructions = "Change noted. When you are ready to keep working the same way as before, start the after-measurement.";
+                    break;
+                case ExperimentStep.Change:
+                    lock (_experiment!) _experiment.StartAfter(now);
+                    _step = ExperimentStep.After;
+                    _stepStarted = now;
+                    ExperimentButton = "Finish";
+                    ExperimentInstructions = "After-measurement running. Keep working the same way for about 2 minutes, then press Finish.";
+                    break;
+                case ExperimentStep.After:
+                    ExperimentReport report;
+                    lock (_experiment!) report = _experiment.Finish(now);
+                    _monitor.StopExperiment();
+                    ShowReport(report);
+                    _step = ExperimentStep.Complete;
+                    ExperimentButton = "Start a new test";
+                    ExperimentInstructions = "Test finished. A difference between the two windows does not prove your change caused it; other activity may also have changed.";
+                    ExperimentElapsed = "";
+                    break;
+            }
+        }
+        catch (Exception ex)
+        {
+            _step = ExperimentStep.None;
+            _experiment = null;
+            _monitor.StopExperiment();
+            ExperimentButton = "Start baseline";
+            ExperimentElapsed = "";
+            ExperimentInstructions = $"The test could not continue: {ex.Message}";
+        }
+    }
+
+    private void UpdateExperimentElapsed(DateTimeOffset now)
+    {
+        if (_step is ExperimentStep.Baseline or ExperimentStep.After)
+        {
+            var e = now - _stepStarted;
+            if (e < TimeSpan.Zero) e = TimeSpan.Zero;
+            var phase = _step == ExperimentStep.Baseline ? "Baseline" : "After";
+            ExperimentElapsed = $"{phase} · {(int)e.TotalMinutes}:{e.Seconds:00} elapsed";
+        }
+        else if (_step == ExperimentStep.Change)
+        {
+            ExperimentElapsed = "Waiting for your change";
+        }
+    }
+
+    private static string OutcomeLabel(ExperimentOutcome o) => o switch
+    {
+        ExperimentOutcome.DetectableChange => "Detectable change",
+        ExperimentOutcome.NoDetectableChange => "No detectable change",
+        _ => "Too noisy to tell",
+    };
+
+    private void ShowReport(ExperimentReport report)
+    {
+        ExperimentRows = report.Comparisons.Select(c => new ExperimentRow(
+            c.Metric,
+            $"{c.BaselineMean:0.0} {c.Unit}",
+            $"{c.AfterMean:0.0} {c.Unit}",
+            $"{c.MeanDifference:+0.0;-0.0;0.0} {c.Unit} (95% CI {c.CiLower:0.0} to {c.CiUpper:0.0})",
+            OutcomeLabel(c.Outcome))).ToList();
+        ExperimentSummary = $"{report.BaselineSamples} baseline and {report.AfterSamples} after readings. {report.Summary}";
     }
 
     private static string Percent(double? v) => v is { } x ? $"{x:0}%" : "—";
@@ -196,46 +464,38 @@ public sealed class DashboardViewModel : ObservableBase, IDisposable
             return;
         }
 
-        // For the chart, GPU history lives on the detail snapshot, not per-sample;
-        // CPU/memory are per-sample. We plot CPU/memory from history; GPU uses the
-        // latest detail value as a flat current reading when history lacks it.
+        // CPU and memory come from the fast history; GPU comes from the slow-cadence
+        // GPU history. Missing readings break the line (a gap), never a zero.
+        IEnumerable<(DateTimeOffset Time, double? Value)> points = SelectedMetric == "gpu"
+            ? snap.GpuHistory.Select(p => (p.Time, p.Gpu))
+            : snap.History.Select(s =>
+            {
+                var m = SelectMetric(s, snap);
+                return (s.Time, m.IsUsable ? m.Value : (double?)null);
+            });
+
         var geometry = new StreamGeometry();
         var values = new List<double>();
-        double end = snap.History[^1].Time.ToUnixTimeMilliseconds();
+        double end = ChartEnd(snap);
+        double? latest = null;
 
         using (var ctx = geometry.Open())
         {
             bool started = false;
-            foreach (var s in snap.History)
+            foreach (var (time, value) in points)
             {
-                var m = SelectMetric(s, snap);
-                double? value = m.IsUsable ? m.Value : null;
-
-                // GPU is not stored per-sample; approximate using the fresh detail value
-                // only for the latest point so the chart is honest about gaps.
-                if (SelectedMetric == "gpu")
-                    value = null; // handled below via caption; no misleading line
-
+                latest = value;
                 if (value is not { } v) { started = false; continue; }
+                double x = ChartX(end, time);
+                if (x < 0) { started = false; continue; }
                 values.Add(v);
-                double x = 600 * (1 - (end - s.Time.ToUnixTimeMilliseconds()) / 360000.0);
                 double y = 179 - Math.Clamp(v, 0, 100) * 1.78;
-                var pt = new System.Windows.Point(x, y);
+                var pt = new System.Windows.Point(Math.Min(x, 600), y);
                 if (!started) { ctx.BeginFigure(pt, false, false); started = true; }
                 else ctx.LineTo(pt, true, false);
             }
         }
         geometry.Freeze();
-
-        if (SelectedMetric == "gpu")
-        {
-            var gpu = snap.DetailsFresh && snap.Details?.Gpu.IsUsable == true ? snap.Details.Gpu.Value : null;
-            ChartGeometry = Geometry.Empty;
-            ChartCaption = gpu is { } g
-                ? $"Current {g:0}% · GPU history is not charted (sampled on the slow cadence)"
-                : "GPU reading unavailable";
-            return;
-        }
 
         ChartGeometry = geometry;
         if (values.Count == 0)
@@ -244,9 +504,9 @@ public sealed class DashboardViewModel : ObservableBase, IDisposable
         }
         else
         {
-            var latestMetric = SelectMetric(snap.History[^1], snap);
-            string current = latestMetric.IsUsable ? $"Current {latestMetric.Value:0}%" : "Current reading unavailable";
-            ChartCaption = $"{current} · peak {values.Max():0}%";
+            string current = latest is { } l ? $"Current {l:0}%" : "Current reading unavailable";
+            string cadence = SelectedMetric == "gpu" ? " · sampled every 10 seconds" : "";
+            ChartCaption = $"{current} · peak {values.Max():0}%{cadence}";
         }
     }
 
@@ -261,6 +521,19 @@ public sealed class DashboardViewModel : ObservableBase, IDisposable
             : source.OrderByDescending(p => p.WorkingSet.IsUsable ? p.WorkingSet.Value : -1);
 
         var top = ordered.Take(ExpandedProcesses ? 40 : 8).ToList();
+
+        var apps = fresh ? snap!.Apps : Array.Empty<AppGroup>();
+        IEnumerable<AppGroup> orderedApps = SortKey == "cpu"
+            ? apps.OrderByDescending(a => a.CpuPercent ?? -1)
+            : apps.OrderByDescending(a => a.WorkingSetBytes ?? -1);
+        AppRows = orderedApps.Take(ExpandedProcesses ? 40 : 8)
+            .Select(a => new AppRow(
+                a.DisplayName,
+                a.Members.Count,
+                MiB(a.WorkingSetBytes),
+                MiB(a.PrivateBytes),
+                a.CpuPercent is { } c ? $"{c:0.0}%" : "—"))
+            .ToList();
 
         // Update in place keyed by identity, so rows aren't recreated each tick.
         var byKey = Processes.ToDictionary(r => r.IdentityKey);

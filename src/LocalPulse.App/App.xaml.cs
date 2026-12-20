@@ -38,6 +38,8 @@ public partial class App : System.Windows.Application
             return;
         }
 
+        ApplyWindowsAppTheme();
+
         AppPaths.EnsureCreated();
         _settings = AppSettings.Load();
 
@@ -57,9 +59,51 @@ public partial class App : System.Windows.Application
         _tray.ExitRequested += ExitApp;
         _tray.StartWithWindowsToggled += OnStartWithWindowsToggled;
 
+        // Follow the verdict in the tray from the dashboard's existing refresh tick.
+        _vm.Refreshed += () => _tray?.SetVerdict(_vm.VerdictState, _vm.TrayText);
+
         // Start hidden to tray when launched with --tray (autostart), else show.
         bool startHidden = e.Args.Contains(StartupManager.StartMinimizedArg);
         if (!startHidden) ShowWindow();
+    }
+
+    // Brush keys that have a dark counterpart (Dark{Key}Color) in Theme.xaml.
+    private static readonly string[] ThemeBrushKeys =
+    {
+        "Bg", "Surface", "Ink", "Muted", "Line", "Accent", "AccentHover", "Soft",
+        "Warn", "WarnBg", "Focus", "ControlBorder", "SelectedBorder", "TableHead",
+    };
+
+    /// <summary>
+    /// Use the dark token set when Windows apps are set to dark
+    /// (HKCU\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize, AppsUseLightTheme = 0).
+    /// Brushes are referenced with DynamicResource, so overriding them at the
+    /// application level re-themes the whole UI. Read-only: nothing is written.
+    /// </summary>
+    private void ApplyWindowsAppTheme()
+    {
+        bool dark = false;
+        try
+        {
+            using var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(
+                @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
+            dark = key?.GetValue("AppsUseLightTheme") is int v && v == 0;
+        }
+        catch
+        {
+            dark = false; // keep the light worksheet if the setting can't be read
+        }
+        if (!dark) return;
+
+        foreach (var name in ThemeBrushKeys)
+        {
+            if (TryFindResource("Dark" + name + "Color") is System.Windows.Media.Color color)
+            {
+                var brush = new System.Windows.Media.SolidColorBrush(color);
+                brush.Freeze();
+                Resources[name] = brush;
+            }
+        }
     }
 
     private void ShowWindow()
