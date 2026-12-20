@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Local Pulse — Your PC, understood"
         Height="860" Width="1180" MinWidth="720" MinHeight="560"
-        Background="{StaticResource Bg}"
+        Background="{DynamicResource Bg}"
         FontFamily="{StaticResource UiFont}" FontSize="{StaticResource BodySize}"
         UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
 
@@ -13,11 +13,11 @@
 
     <DockPanel>
         <!-- Header -->
-        <Border DockPanel.Dock="Top" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1" Padding="28,0">
+        <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource Line}" BorderThickness="0,0,0,1" Padding="28,0">
             <Grid Height="76">
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                     <Path Data="M2 17 H9 L13 7 L19 26 L23 17 H30" Stretch="None"
-                          Stroke="{StaticResource Accent}" StrokeThickness="2.5"
+                          Stroke="{DynamicResource Accent}" StrokeThickness="2.5"
                           StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
                           Width="32" Height="32" VerticalAlignment="Center" />
                     <TextBlock Text="Local Pulse" FontSize="22" FontWeight="SemiBold" Margin="12,0,0,0" VerticalAlignment="Center" />
@@ -30,7 +30,7 @@
         <!-- Footer -->
         <Border DockPanel.Dock="Bottom" Padding="28,16">
             <Grid>
-                <TextBlock Text="Local Pulse / v0.2" Style="{StaticResource LabelText}" HorizontalAlignment="Left" />
+                <TextBlock Text="Local Pulse / v0.3" Style="{StaticResource LabelText}" HorizontalAlignment="Left" />
                 <TextBlock Text="Built for everyday speed &amp; multitasking" Style="{StaticResource LabelText}" HorizontalAlignment="Right" />
             </Grid>
         </Border>
@@ -42,7 +42,7 @@
                 <Grid Margin="0,0,0,20">
                     <StackPanel>
                         <TextBlock Text="A clearer view of your PC." Style="{StaticResource H1}" />
-                        <TextBlock Text="See what's busy. Understand what can help." Foreground="{StaticResource Muted}" Margin="0,8,0,0" />
+                        <TextBlock Text="See what's busy. Understand what can help." Foreground="{DynamicResource Muted}" Margin="0,8,0,0" />
                     </StackPanel>
                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top">
                         <Button x:Name="PauseButton" Content="{Binding PauseLabel}" Style="{StaticResource SecondaryButton}"
@@ -54,14 +54,62 @@
 
                 <!-- Status line -->
                 <Grid Margin="0,0,0,12">
-                    <TextBlock Text="{Binding Status}" Foreground="{StaticResource Accent}" FontWeight="SemiBold" FontSize="13" />
+                    <TextBlock Text="{Binding Status}" Foreground="{DynamicResource Accent}" FontWeight="SemiBold" FontSize="13" />
                     <TextBlock Text="{Binding Updated}" Style="{StaticResource LabelText}" HorizontalAlignment="Right" />
                 </Grid>
 
                 <!-- Warnings -->
-                <Border Background="{StaticResource WarnBg}" CornerRadius="7" Padding="16" Margin="0,0,0,20"
+                <Border Background="{DynamicResource WarnBg}" CornerRadius="7" Padding="16" Margin="0,0,0,20"
                         Visibility="{Binding HasWarnings, Converter={StaticResource BoolToVis}}">
-                    <TextBlock Text="{Binding Warnings}" Foreground="{StaticResource Warn}" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding Warnings}" Foreground="{DynamicResource Warn}" TextWrapping="Wrap" />
+                </Border>
+
+                <!-- Bottleneck verdict (what is limiting this PC right now) -->
+                <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="1"
+                        CornerRadius="12" Padding="26" Margin="0,0,0,28" AutomationProperties.Name="Current bottleneck">
+                    <StackPanel>
+                        <Grid Margin="0,0,0,10">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="Right now" Style="{StaticResource LabelText}" VerticalAlignment="Center" />
+                                <Border CornerRadius="7" Padding="8,2" Margin="10,0,0,0" VerticalAlignment="Center">
+                                    <Border.Style>
+                                        <Style TargetType="Border">
+                                            <Setter Property="Background" Value="{DynamicResource Soft}" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding VerdictIsNotice}" Value="True">
+                                                    <Setter Property="Background" Value="{DynamicResource WarnBg}" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Border.Style>
+                                    <TextBlock Text="{Binding VerdictLabel}" FontSize="12" FontWeight="SemiBold">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Foreground" Value="{DynamicResource Accent}" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding VerdictIsNotice}" Value="True">
+                                                        <Setter Property="Foreground" Value="{DynamicResource Warn}" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                </Border>
+                            </StackPanel>
+                            <TextBlock Text="{Binding VerdictSince}" Style="{StaticResource LabelText}" HorizontalAlignment="Right" />
+                        </Grid>
+                        <TextBlock Text="{Binding VerdictHeadline}" FontSize="26" FontWeight="Medium" TextWrapping="Wrap" />
+                        <ItemsControl ItemsSource="{Binding VerdictEvidence}" Margin="0,10,0,0" Focusable="False">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding StringFormat='· {0}'}" Foreground="{DynamicResource Muted}" FontSize="14"
+                                               TextWrapping="Wrap" Margin="0,2,0,0" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <TextBlock Text="{Binding SummaryText}" FontSize="14" TextWrapping="Wrap" Margin="0,12,0,0"
+                                   Visibility="{Binding HasSummary, Converter={StaticResource BoolToVis}}" />
+                    </StackPanel>
                 </Border>
 
                 <!-- Workspace: monitor + advice -->
@@ -73,7 +121,7 @@
                     </Grid.ColumnDefinitions>
 
                     <!-- Monitor panel -->
-                    <Border Grid.Column="0" Background="{StaticResource Surface}" BorderBrush="{StaticResource Line}"
+                    <Border Grid.Column="0" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}"
                             BorderThickness="1" CornerRadius="12" Padding="26">
                         <StackPanel>
                             <Grid Margin="0,0,0,22">
@@ -114,7 +162,7 @@
                                 </RadioButton>
                             </Grid>
 
-                            <Border BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Margin="0,22,0,0" Padding="0,24,0,0">
+                            <Border BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Margin="0,22,0,0" Padding="0,24,0,0">
                                 <StackPanel>
                                     <Grid>
                                         <TextBlock Text="{Binding ChartTitle}" FontSize="16" FontWeight="SemiBold" />
@@ -136,9 +184,9 @@
                                         <Viewbox Grid.Column="1" Stretch="Fill">
                                             <Canvas Width="600" Height="180">
                                                 <!-- dashed guides -->
-                                                <Path Stroke="{StaticResource Line}" StrokeThickness="1" StrokeDashArray="3 5"
+                                                <Path Stroke="{DynamicResource Line}" StrokeThickness="1" StrokeDashArray="3 5"
                                                       Data="M0,1 H600 M0,90 H600 M0,179 H600" />
-                                                <Path Stroke="{StaticResource Accent}" StrokeThickness="2" Data="{Binding ChartGeometry}" />
+                                                <Path Stroke="{DynamicResource Accent}" StrokeThickness="2" Data="{Binding ChartGeometry}" />
                                             </Canvas>
                                         </Viewbox>
                                     </Grid>
@@ -146,6 +194,29 @@
                                         <TextBlock Text="6 minutes ago" Style="{StaticResource LabelText}" FontSize="11" HorizontalAlignment="Left" />
                                         <TextBlock Text="Now" Style="{StaticResource LabelText}" FontSize="11" HorizontalAlignment="Right" />
                                     </Grid>
+
+                                    <!-- Blame strip: CPU spikes and who was busy at that moment -->
+                                    <Grid Margin="0,10,0,0" Visibility="{Binding HasSpikes, Converter={StaticResource BoolToVis}}">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="32" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <Viewbox Grid.Column="1" Stretch="Fill" Height="14">
+                                            <Canvas Width="600" Height="14">
+                                                <Path Stroke="{DynamicResource Warn}" StrokeThickness="2" Data="{Binding SpikeGeometry}" />
+                                            </Canvas>
+                                        </Viewbox>
+                                    </Grid>
+                                    <StackPanel Margin="46,6,0,0" Visibility="{Binding HasSpikes, Converter={StaticResource BoolToVis}}">
+                                        <TextBlock Text="Recent CPU spikes" Style="{StaticResource LabelText}" FontSize="12" FontWeight="SemiBold" />
+                                        <ItemsControl ItemsSource="{Binding SpikeLines}" Focusable="False">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <TextBlock Text="{Binding}" Style="{StaticResource LabelText}" FontSize="12" TextWrapping="Wrap" />
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
 
                                     <TextBlock Text="{Binding Hardware}" Style="{StaticResource LabelText}" FontSize="12"
                                                TextWrapping="Wrap" Margin="0,16,0,0" />
@@ -158,7 +229,7 @@
                     <StackPanel Grid.Column="2">
                         <Grid Margin="0,0,0,22">
                             <TextBlock Text="What can help" Style="{StaticResource H2}" />
-                            <TextBlock Text="{Binding AdviceCount}" Foreground="{StaticResource Accent}" FontSize="13" HorizontalAlignment="Right" />
+                            <TextBlock Text="{Binding AdviceCount}" Foreground="{DynamicResource Accent}" FontSize="13" HorizontalAlignment="Right" />
                         </Grid>
 
                         <!-- No-advice placeholder -->
@@ -174,20 +245,20 @@
                                 </Style>
                             </StackPanel.Style>
                             <TextBlock Text="{Binding NoAdviceTitle}" FontWeight="SemiBold" FontSize="16" Margin="0,0,0,10" TextWrapping="Wrap" />
-                            <TextBlock Text="{Binding NoAdviceBody}" Foreground="{StaticResource Muted}" FontSize="14" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding NoAdviceBody}" Foreground="{DynamicResource Muted}" FontSize="14" TextWrapping="Wrap" />
                         </StackPanel>
 
                         <!-- Advice cards -->
                         <ItemsControl ItemsSource="{Binding Advice}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
-                                    <Border BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Padding="0,20">
+                                    <Border BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="0,20">
                                         <StackPanel>
                                             <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="16" Margin="0,0,0,10" TextWrapping="Wrap" />
-                                            <TextBlock Text="{Binding Evidence}" Foreground="{StaticResource Warn}" FontSize="13" Margin="0,0,0,10" TextWrapping="Wrap" />
+                                            <TextBlock Text="{Binding Evidence}" Foreground="{DynamicResource Warn}" FontSize="13" Margin="0,0,0,10" TextWrapping="Wrap" />
                                             <TextBlock Text="{Binding Action}" FontSize="14" TextWrapping="Wrap" />
-                                            <Expander Header="Keep in mind" Margin="0,10,0,0" Foreground="{StaticResource Accent}">
-                                                <TextBlock Text="{Binding Note}" FontSize="13" Foreground="{StaticResource Muted}" TextWrapping="Wrap" Margin="0,8,0,0" />
+                                            <Expander Header="Keep in mind" Margin="0,10,0,0" Foreground="{DynamicResource Accent}">
+                                                <TextBlock Text="{Binding Note}" FontSize="13" Foreground="{DynamicResource Muted}" TextWrapping="Wrap" Margin="0,8,0,0" />
                                             </Expander>
                                         </StackPanel>
                                     </Border>
@@ -195,11 +266,48 @@
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
 
-                        <Border BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Padding="0,18,0,0" Margin="0,18,0,0">
+                        <Border BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="0,18,0,0" Margin="0,18,0,0">
                             <StackPanel>
                                 <TextBlock Text="Evidence, then advice." FontWeight="SemiBold" FontSize="13" />
                                 <TextBlock Text="CPU and RAM suggestions require at least 30 seconds of observations. All changes are yours to make."
-                                           Foreground="{StaticResource Muted}" FontSize="13" TextWrapping="Wrap" Margin="0,6,0,0" />
+                                           Foreground="{DynamicResource Muted}" FontSize="13" TextWrapping="Wrap" Margin="0,6,0,0" />
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Experiment mode: measure before and after a change the user makes -->
+                        <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="1"
+                                CornerRadius="12" Padding="20" Margin="0,24,0,0" AutomationProperties.Name="Test a change">
+                            <StackPanel>
+                                <TextBlock Text="Test a change" Style="{StaticResource H2}" />
+                                <TextBlock Text="{Binding ExperimentInstructions}" Foreground="{DynamicResource Muted}" FontSize="13"
+                                           TextWrapping="Wrap" Margin="0,8,0,0" />
+                                <TextBlock Text="{Binding ExperimentElapsed}" Foreground="{DynamicResource Accent}" FontSize="13"
+                                           FontWeight="SemiBold" Margin="0,8,0,0" />
+                                <Button x:Name="ExperimentButton" Content="{Binding ExperimentButton}" Style="{StaticResource SecondaryButton}"
+                                        HorizontalAlignment="Left" Margin="0,12,0,0" Click="OnExperimentClick" />
+                                <StackPanel Margin="0,16,0,0" Visibility="{Binding HasExperimentReport, Converter={StaticResource BoolToVis}}">
+                                    <ItemsControl ItemsSource="{Binding ExperimentRows}" Focusable="False">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="0,10">
+                                                    <StackPanel>
+                                                        <Grid>
+                                                            <TextBlock Text="{Binding Metric}" FontWeight="SemiBold" FontSize="14" />
+                                                            <TextBlock Text="{Binding Outcome}" Foreground="{DynamicResource Accent}" FontSize="13"
+                                                                       HorizontalAlignment="Right" />
+                                                        </Grid>
+                                                        <TextBlock FontSize="13" Foreground="{DynamicResource Muted}" TextWrapping="Wrap" Margin="0,4,0,0">
+                                                            <Run Text="Before " /><Run Text="{Binding Baseline, Mode=OneWay}" />
+                                                            <Run Text=" · after " /><Run Text="{Binding After, Mode=OneWay}" />
+                                                        </TextBlock>
+                                                        <TextBlock Text="{Binding Difference}" FontSize="13" TextWrapping="Wrap" Margin="0,2,0,0" />
+                                                    </StackPanel>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <TextBlock Text="{Binding ExperimentSummary}" FontSize="13" TextWrapping="Wrap" Margin="0,8,0,0" />
+                                </StackPanel>
                             </StackPanel>
                         </Border>
                     </StackPanel>
@@ -214,6 +322,8 @@
                                        Style="{StaticResource LabelText}" Margin="0,6,0,0" />
                         </StackPanel>
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                            <CheckBox Content="Group by app" IsChecked="{Binding GroupByApp, Mode=TwoWay}" VerticalAlignment="Center"
+                                      VerticalContentAlignment="Center" Margin="0,0,20,0" Foreground="{DynamicResource Ink}" />
                             <TextBlock Text="Sort by" Style="{StaticResource LabelText}" VerticalAlignment="Center" Margin="0,0,8,0" />
                             <ComboBox x:Name="SortCombo" Width="140" SelectedIndex="0" SelectionChanged="OnSortChanged" MinHeight="40">
                                 <ComboBoxItem Content="Memory" Tag="memory" />
@@ -222,11 +332,28 @@
                         </StackPanel>
                     </Grid>
 
-                    <Border Background="{StaticResource Surface}" BorderBrush="{StaticResource Line}" BorderThickness="1" CornerRadius="12">
+                    <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="12"
+                            Visibility="{Binding GroupByApp, Converter={StaticResource BoolToVis}}">
+                        <DataGrid x:Name="AppGrid" ItemsSource="{Binding AppRows}" AutoGenerateColumns="False"
+                                  HeadersVisibility="Column" GridLinesVisibility="Horizontal" Background="Transparent"
+                                  BorderThickness="0" RowBackground="Transparent" CanUserAddRows="False" CanUserDeleteRows="False"
+                                  IsReadOnly="True" HorizontalGridLinesBrush="{DynamicResource Line}" FontSize="14"
+                                  Foreground="{DynamicResource Ink}" AutomationProperties.Name="Running apps">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="App" Binding="{Binding Name}" Width="*" />
+                                <DataGridTextColumn Header="Processes" Binding="{Binding Count}" Width="Auto" />
+                                <DataGridTextColumn Header="Memory (working set)" Binding="{Binding MemoryDisplay}" Width="Auto" />
+                                <DataGridTextColumn Header="Private memory" Binding="{Binding PrivateDisplay}" Width="Auto" />
+                                <DataGridTextColumn Header="CPU (whole PC)" Binding="{Binding CpuDisplay}" Width="Auto" />
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </Border>
+                    <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="12"
+                            Visibility="{Binding ShowProcessRows, Converter={StaticResource BoolToVis}}">
                         <DataGrid x:Name="ProcessGrid" ItemsSource="{Binding Processes}" AutoGenerateColumns="False"
                                   HeadersVisibility="Column" GridLinesVisibility="Horizontal" Background="Transparent"
                                   BorderThickness="0" RowBackground="Transparent" CanUserAddRows="False" CanUserDeleteRows="False"
-                                  IsReadOnly="True" HorizontalGridLinesBrush="{StaticResource Line}" FontSize="14"
+                                  IsReadOnly="True" HorizontalGridLinesBrush="{DynamicResource Line}" FontSize="14"
                                   AutomationProperties.Name="Running processes">
                             <DataGrid.Columns>
                                 <DataGridTextColumn Header="Process" Binding="{Binding Name}" Width="*" />
@@ -239,6 +366,44 @@
                     <Button x:Name="MoreButton" Content="{Binding MoreLabel}" Style="{StaticResource SecondaryButton}"
                             HorizontalAlignment="Left" Margin="0,12,0,0" Background="Transparent" BorderThickness="0"
                             Click="OnMoreClick" />
+                </StackPanel>
+
+                <!-- Receipts: cumulative cost per app since Local Pulse started -->
+                <StackPanel Margin="0,40,0,0">
+                    <Grid Margin="0,0,0,22">
+                        <StackPanel>
+                            <TextBlock Text="This session" Style="{StaticResource H2}" />
+                            <TextBlock Text="What each app has used since Local Pulse started · top 8 by CPU time"
+                                       Style="{StaticResource LabelText}" Margin="0,6,0,0" />
+                        </StackPanel>
+                    </Grid>
+                    <TextBlock Text="Receipts appear after the first process readings." Foreground="{DynamicResource Muted}" FontSize="14">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Visibility" Value="Visible" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding HasReceipts}" Value="True">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                    <Border Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Line}" BorderThickness="1" CornerRadius="12"
+                            Visibility="{Binding HasReceipts, Converter={StaticResource BoolToVis}}">
+                        <DataGrid x:Name="ReceiptGrid" ItemsSource="{Binding Receipts}" AutoGenerateColumns="False"
+                                  HeadersVisibility="Column" GridLinesVisibility="Horizontal" Background="Transparent"
+                                  BorderThickness="0" RowBackground="Transparent" CanUserAddRows="False" CanUserDeleteRows="False"
+                                  IsReadOnly="True" HorizontalGridLinesBrush="{DynamicResource Line}" FontSize="14"
+                                  Foreground="{DynamicResource Ink}" AutomationProperties.Name="Per-app usage this session">
+                            <DataGrid.Columns>
+                                <DataGridTextColumn Header="App" Binding="{Binding App}" Width="*" />
+                                <DataGridTextColumn Header="CPU-minutes" Binding="{Binding CpuMinutes}" Width="Auto" />
+                                <DataGridTextColumn Header="Peak private memory" Binding="{Binding PeakPrivate}" Width="Auto" />
+                                <DataGridTextColumn Header="Average CPU" Binding="{Binding AverageCpu}" Width="Auto" />
+                            </DataGrid.Columns>
+                        </DataGrid>
+                    </Border>
                 </StackPanel>
 
                 <!-- Drives -->
@@ -255,16 +420,16 @@
                         </ItemsControl.ItemsPanel>
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <Border Width="260" Margin="0,0,24,0" BorderBrush="{StaticResource Line}" BorderThickness="0,1,0,0" Padding="0,16,0,0">
+                                <Border Width="260" Margin="0,0,24,0" BorderBrush="{DynamicResource Line}" BorderThickness="0,1,0,0" Padding="0,16,0,0">
                                     <StackPanel>
                                         <Grid>
                                             <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
                                             <TextBlock Text="{Binding FreeDisplay}" HorizontalAlignment="Right" FontSize="14" />
                                         </Grid>
                                         <ProgressBar Minimum="0" Maximum="100" Value="{Binding UsedPercent, Mode=OneWay}"
-                                                     Height="12" Margin="0,12,0,0" Foreground="{StaticResource Accent}"
-                                                     Background="{StaticResource Soft}" BorderThickness="0" />
-                                        <TextBlock Text="{Binding UsageDisplay}" Foreground="{StaticResource Muted}" FontSize="13" Margin="0,6,0,0" />
+                                                     Height="12" Margin="0,12,0,0" Foreground="{DynamicResource Accent}"
+                                                     Background="{DynamicResource Soft}" BorderThickness="0" />
+                                        <TextBlock Text="{Binding UsageDisplay}" Foreground="{DynamicResource Muted}" FontSize="13" Margin="0,6,0,0" />
                                     </StackPanel>
                                 </Border>
                             </DataTemplate>
