@@ -20,8 +20,11 @@ public partial class MainWindow : Window
     /// <summary>When true, closing hides to tray instead of shutting down.</summary>
     public bool CloseToTray { get; set; } = true;
 
-    /// <summary>Raised when the window is hidden to the tray via the window chrome.</summary>
+    /// <summary>Raised after the window has closed to the tray. The app releases it then.</summary>
     public event Action? HideToTrayRequested;
+
+    /// <summary>Raised when the window closes and close-to-tray is off.</summary>
+    public event Action? ExitRequested;
 
     public MainWindow(DashboardViewModel vm)
     {
@@ -33,7 +36,12 @@ public partial class MainWindow : Window
         {
             SetupProcessView();
             IdColumn.Header = _vm.IdColumnHeader;
-            _vm.Start();
+            _vm.Resume();
+        };
+        // Nothing to draw while minimised: stop refreshing until the window is back.
+        StateChanged += (_, _) =>
+        {
+            if (WindowState == WindowState.Minimized) _vm.Suspend(); else _vm.Resume();
         };
     }
 
@@ -47,8 +55,9 @@ public partial class MainWindow : Window
     {
         _processView = (ListCollectionView)CollectionViewSource.GetDefaultView(_vm.Processes);
         _processView.IsLiveSorting = true;
+        // The default view outlives the window (the app reopens fresh windows), so add once.
         foreach (var p in new[] { "Name", "IdSort", "CpuSort", "PrivateSort", "WorkingSetSort" })
-            _processView.LiveSortingProperties.Add(p);
+            if (!_processView.LiveSortingProperties.Contains(p)) _processView.LiveSortingProperties.Add(p);
         ApplySort(CpuColumn, ListSortDirection.Descending);
     }
 
@@ -221,15 +230,14 @@ public partial class MainWindow : Window
         }
     }
 
-    protected override void OnClosing(CancelEventArgs e)
+    protected override void OnClosed(EventArgs e)
     {
-        // Honor close-to-tray: hide rather than exit, keeping collection running.
-        if (CloseToTray)
-        {
-            e.Cancel = true;
-            Hide();
-            HideToTrayRequested?.Invoke();
-        }
-        base.OnClosing(e);
+        // The window really closes (rather than hiding) so its visual tree can be freed.
+        // Collection keeps running; the tray icon reopens a fresh window.
+        _vm.PropertyChanged -= OnVmPropertyChanged;
+        _vm.Suspend();
+        base.OnClosed(e);
+        if (CloseToTray) HideToTrayRequested?.Invoke();
+        else ExitRequested?.Invoke();
     }
 }

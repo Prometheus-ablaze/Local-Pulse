@@ -247,11 +247,19 @@ public sealed class DashboardViewModel : ObservableBase, IDisposable
         _timer.Tick += (_, _) => Refresh();
     }
 
-    public void Start()
+    /// <summary>Start (or restart) display refreshes.</summary>
+    public void Resume()
     {
+        if (_timer.IsEnabled) return;
+        // Readings missed while suspended are a gap in the GPU chart, not a straight line across.
+        if (_gpuHistory.Count > 0 && _gpuHistory[^1].Value is not null)
+            _gpuHistory.Add(new SeriesPoint(_gpuHistory[^1].Time.AddSeconds(1), null));
         Refresh();
         _timer.Start();
     }
+
+    /// <summary>Stop display refreshes while nobody can see them. Collection is unaffected.</summary>
+    public void Suspend() => _timer.Stop();
 
     public void Refresh()
     {

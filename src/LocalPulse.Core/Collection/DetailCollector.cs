@@ -128,26 +128,37 @@ public sealed class DetailCollector : IDisposable
         return _hardware;
     }
 
+    /// <summary>
+    /// Fixed local drives via <see cref="DriveInfo"/>: the same figures as WMI's
+    /// Win32_LogicalDisk (DriveType=3) Size and FreeSpace, without a WMI round trip.
+    /// </summary>
     private static List<DriveSample> CollectDrives(List<string> issues)
     {
-        var rows = RunQuery(
-            "SELECT DeviceID, Size, FreeSpace FROM Win32_LogicalDisk WHERE DriveType=3",
-            mo =>
-            {
-                var name = mo["DeviceID"]?.ToString();
-                if (name is null) return null;
-                return new DriveSample
-                {
-                    Name = name,
-                    Total = ToDouble(mo["Size"]),
-                    Free = ToDouble(mo["FreeSpace"]),
-                };
-            });
-
-        if (rows is null)
+        var rows = new List<DriveSample>();
+        DriveInfo[] drives;
+        try { drives = DriveInfo.GetDrives(); }
+        catch
         {
             issues.Add("Disk space unavailable");
-            return new List<DriveSample>();
+            return rows;
+        }
+
+        foreach (var d in drives)
+        {
+            try
+            {
+                if (d.DriveType != DriveType.Fixed || !d.IsReady) continue;
+                rows.Add(new DriveSample
+                {
+                    Name = d.Name.TrimEnd('\\'),
+                    Total = d.TotalSize,
+                    Free = d.TotalFreeSpace,
+                });
+            }
+            catch
+            {
+                // A drive can disappear or deny access between listing and reading; skip it.
+            }
         }
         return rows;
     }

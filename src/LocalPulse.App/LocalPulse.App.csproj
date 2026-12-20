@@ -21,7 +21,18 @@
     <Version>0.2.0</Version>
     <Product>Local Pulse</Product>
     <Company>Local Pulse</Company>
+
+    <!-- Memory: a background monitor should hold a small heap. Workstation GC without
+         the background-GC thread, and ConserveMemory (below) so the GC compacts rather
+         than growing the heap to avoid fragmentation. -->
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
   </PropertyGroup>
+
+  <ItemGroup>
+    <!-- 0 = off, 9 = most aggressive. 5 trades a little GC time for a tighter heap. -->
+    <RuntimeHostConfigurationOption Include="System.GC.ConserveMemory" Value="5" />
+  </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\LocalPulse.Core\LocalPulse.Core.csproj" />

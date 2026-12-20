@@ -20,6 +20,8 @@ public sealed class ProcessCollector
     private double _lastElapsedSeconds;
     // identity key -> cumulative processor seconds at last sample
     private Dictionary<string, double> _previous = new();
+    // identity key -> executable path. A process's image never changes, so it is read once.
+    private Dictionary<string, string?> _paths = new();
 
     public ProcessCollector()
     {
@@ -36,6 +38,7 @@ public sealed class ProcessCollector
         var issues = new List<string>();
         var results = new List<ProcessSample>();
         var current = new Dictionary<string, double>();
+        var paths = new Dictionary<string, string?>();
 
         double nowSeconds = _clock.Elapsed.TotalSeconds;
         double elapsed = Math.Max(0.1, nowSeconds - _lastElapsedSeconds);
@@ -76,8 +79,12 @@ public sealed class ProcessCollector
                 }
                 current[key] = cpuSeconds;
 
-                string? path = null;
-                try { path = proc.MainModule?.FileName; } catch { /* 32/64-bit or access mismatch */ }
+                // Reading MainModule enumerates the target's modules, so do it once per process.
+                if (!_paths.TryGetValue(key, out var path))
+                {
+                    try { path = proc.MainModule?.FileName; } catch { /* 32/64-bit or access mismatch */ }
+                }
+                paths[key] = path;
 
                 results.Add(new ProcessSample
                 {
@@ -101,6 +108,7 @@ public sealed class ProcessCollector
         }
 
         _previous = current;
+        _paths = paths; // drops entries for processes that have exited
         _lastElapsedSeconds = nowSeconds;
         return (results, issues);
     }

@@ -49,8 +49,8 @@ public partial class App : System.Windows.Application
 
         _vm = new DashboardViewModel(_monitor, _settings.SelectedTab, _settings.WindowSeconds);
 
-        _window = new MainWindow(_vm) { CloseToTray = _settings.CloseToTray };
-        _window.HideToTrayRequested += OnHiddenToTray;
+        // The window is built on demand (ShowWindow) and released when it goes to the tray,
+        // so a tray-only Local Pulse carries no dashboard in memory.
 
         _tray = new TrayIconService(_settings.StartWithWindows);
         _tray.OpenRequested += ShowWindow;
@@ -62,9 +62,17 @@ public partial class App : System.Windows.Application
         if (!startHidden) ShowWindow();
     }
 
+    private bool _shuttingDown;
+
     private void ShowWindow()
     {
-        if (_window is null) return;
+        if (_vm is null || _shuttingDown) return;
+        if (_window is null)
+        {
+            _window = new MainWindow(_vm) { CloseToTray = _settings.CloseToTray };
+            _window.HideToTrayRequested += OnHiddenToTray;
+            _window.ExitRequested += ExitApp;
+        }
         _window.Show();
         if (_window.WindowState == WindowState.Minimized) _window.WindowState = WindowState.Normal;
         _window.Activate();
@@ -76,6 +84,26 @@ public partial class App : System.Windows.Application
     {
         // Persist the selected tab and window when retreating to the tray.
         if (_vm is not null) { _settings.SelectedTab = _vm.SelectedTab; _settings.WindowSeconds = _vm.WindowSeconds; _settings.Save(); }
+        if (_shuttingDown) return;
+
+        // Drop the closed window and stop UI refreshes; collection keeps running.
+        if (_window is not null)
+        {
+            _window.HideToTrayRequested -= OnHiddenToTray;
+            _window.ExitRequested -= ExitApp;
+            _window = null;
+        }
+        _vm?.Suspend();
+
+        // Return the dashboard's memory once WPF has finished tearing it down. This compacts
+        // Local Pulse's own heap only; it does not touch any other process or the system.
+        Dispatcher.BeginInvoke(() =>
+        {
+            System.Runtime.GCSettings.LargeObjectHeapCompactionMode = System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce;
+            GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);
+            GC.WaitForPendingFinalizers();
+            GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);
+        }, System.Windows.Threading.DispatcherPriority.ApplicationIdle);
     }
 
     private void OnStartWithWindowsToggled(bool enabled)
@@ -97,6 +125,8 @@ public partial class App : System.Windows.Application
 
     private void ExitApp()
     {
+        if (_shuttingDown) return;
+        _shuttingDown = true;
         if (_vm is not null) { _settings.SelectedTab = _vm.SelectedTab; _settings.WindowSeconds = _vm.WindowSeconds; _settings.Save(); }
         Shutdown();
     }
