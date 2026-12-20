@@ -1,0 +1,6 @@
+<Project>
+  <!-- Lets the Windows-targeted projects build (and Core tests run) on Linux CI and agents. No effect on Windows builds. -->
+  <PropertyGroup>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+  </PropertyGroup>
+</Project>
