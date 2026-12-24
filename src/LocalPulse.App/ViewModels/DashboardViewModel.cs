@@ -1,6 +1,8 @@
 using System.Collections.ObjectModel;
 using System.Windows.Threading;
-using LocalPulse.Core.Analytics;
+using LocalPulse.App.Controls;
+using LocalPulse.Core.Analysis;
+using LocalPulse.Core.Attribution;
 using LocalPulse.Core.Collection;
 using LocalPulse.Core.Telemetry;
 
@@ -13,9 +15,9 @@ namespace LocalPulse.App.ViewModels;
 ///
 /// Pausing stops display updates only; collection keeps running in the background.
 /// </summary>
-public sealed class DashboardViewModel : ObservableBase, IDisposable
+public sealed partial class DashboardViewModel : ObservableBase, IDisposable
 {
-    public const int TabOverview = 0, TabProcesses = 1, TabMemory = 2, TabStorage = 3, TabAdvice = 4, TabSources = 5;
+    public const int TabOverview = 0, TabProcesses = 1, TabMemory = 2, TabStorage = 3, TabAdvice = 4, TabHistory = 5, TabExperiment = 6, TabSources = 7;
     public static readonly int[] WindowChoices = { 60, 180, 360 };
 
     /// <summary>Local Pulse's own process: shown in the table, but never ranked as a top consumer.</summary>
@@ -23,10 +25,6 @@ public sealed class DashboardViewModel : ObservableBase, IDisposable
 
     private readonly MonitorService _monitor;
     private readonly DispatcherTimer _timer;
-
-    /// <summary>GPU is sampled on the 10 s detail cadence, so its history is kept here.</summary>
-    private readonly List<SeriesPoint> _gpuHistory = new();
-    private DateTimeOffset _lastGpuTime = DateTimeOffset.MinValue;
 
     // ---- shell ----
     private int _selectedTab;
@@ -40,6 +38,8 @@ public sealed class DashboardViewModel : ObservableBase, IDisposable
     public bool IsMemoryTab => SelectedTab == TabMemory;
     public bool IsStorageTab => SelectedTab == TabStorage;
     public bool IsAdviceTab => SelectedTab == TabAdvice;
+    public bool IsHistoryTab => SelectedTab == TabHistory;
+    public bool IsExperimentTab => SelectedTab == TabExperiment;
     public bool IsSourcesTab => SelectedTab == TabSources;
 
     private int _windowSeconds = 360;
@@ -129,12 +129,22 @@ public sealed class DashboardViewModel : ObservableBase, IDisposable
     private string _headlineDetail = "Local Pulse reads CPU and memory every 3 seconds.";
     public string HeadlineDetail { get => _headlineDetail; private set => Set(ref _headlineDetail, value); }
 
+    private IReadOnlyList<string> _evidence = Array.Empty<string>();
+    /// <summary>What the bottleneck classifier measured, whatever it concluded.</summary>
+    public IReadOnlyList<string> Evidence
+    {
+        get => _evidence;
+        private set { if (!_evidence.SequenceEqual(value)) { _evidence = value; Raise(); Raise(nameof(HasEvidence)); } }
+    }
+    public bool HasEvidence => Evidence.Count > 0;
+
     private bool _headlineAttention;
     public bool HeadlineAttention { get => _headlineAttention; private set => Set(ref _headlineAttention, value); }
 
     public MetricPanel CpuPanel { get; } = new("CPU", "All logical processors");
     public MetricPanel MemoryPanel { get; } = new("Memory", "Physical RAM in use");
     public MetricPanel CommitPanel { get; } = new("Commit charge", "Share of the commit limit");
+    public MetricPanel DiskPanel { get; } = new("Disk", "Time the disks were busy");
     public MetricPanel GpuPanel { get; } = new("GPU", "Busiest engine, sampled every 10 s") { ShowTimeAxis = true };
     public MetricPanel FaultsPanel { get; } = new("Hard page faults", "Per second", unit: "/s", threshold: double.NaN, maximum: double.NaN) { ShowTimeAxis = true };
 
@@ -229,6 +239,9 @@ public sealed class DashboardViewModel : ObservableBase, IDisposable
     private readonly SourceRow _srcCommit = new("Commit charge");
     private readonly SourceRow _srcLimit = new("Commit limit");
     private readonly SourceRow _srcFaults = new("Hard page faults");
+    private readonly SourceRow _srcQueue = new("Threads waiting for CPU");
+    private readonly SourceRow _srcDisk = new("Disk busy time");
+    private readonly SourceRow _srcDiskQueue = new("Disk queue length");
     private readonly SourceRow _srcGpu = new("GPU, busiest engine");
 
     private MonitorSnapshot? _lastSnapshot;
@@ -242,7 +255,7 @@ public sealed class DashboardViewModel : ObservableBase, IDisposable
         _monitor = monitor;
         _selectedTab = Math.Clamp(initialTab, TabOverview, TabSources);
         _windowSeconds = WindowChoices.Contains(windowSeconds) ? windowSeconds : 360;
-        foreach (var s in new[] { _srcCpu, _srcMem, _srcAvail, _srcCommit, _srcLimit, _srcFaults, _srcGpu }) Sources.Add(s);
+        foreach (var s in new[] { _srcCpu, _srcMem, _srcAvail, _srcCommit, _srcLimit, _srcFaults, _srcQueue, _srcDisk, _srcDiskQueue, _srcGpu }) Sources.Add(s);
         _timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(3) };
         _timer.Tick += (_, _) => Refresh();
     }
@@ -251,9 +264,6 @@ public sealed class DashboardViewModel : ObservableBase, IDisposable
     public void Resume()
     {
         if (_timer.IsEnabled) return;
-        // Readings missed while suspended are a gap in the GPU chart, not a straight line across.
-        if (_gpuHistory.Count > 0 && _gpuHistory[^1].Value is not null)
-            _gpuHistory.Add(new SeriesPoint(_gpuHistory[^1].Time.AddSeconds(1), null));
         Refresh();
         _timer.Start();
     }
@@ -266,7 +276,6 @@ public sealed class DashboardViewModel : ObservableBase, IDisposable
         if (Paused) return;
         var snap = _monitor.GetSnapshot();
         _lastSnapshot = snap;
-        RecordGpu(snap);
         Render(snap);
         CanExport = true;
     }
@@ -284,12 +293,17 @@ public sealed class DashboardViewModel : ObservableBase, IDisposable
         UpdateAdvice(snap);
         UpdateSources(snap);
         UpdateVerdict(snap);
+        UpdateSpikes(snap);
+        UpdateReceipts(snap);
+        UpdateExperimentElapsed(snap.Now);
+        UpdateBaseline(snap);
     }
 
     private void RaiseTabFlags()
     {
         Raise(nameof(IsOverviewTab)); Raise(nameof(IsProcessesTab)); Raise(nameof(IsMemoryTab));
-        Raise(nameof(IsStorageTab)); Raise(nameof(IsAdviceTab)); Raise(nameof(IsSourcesTab));
+        Raise(nameof(IsStorageTab)); Raise(nameof(IsAdviceTab)); Raise(nameof(IsHistoryTab));
+        Raise(nameof(IsExperimentTab)); Raise(nameof(IsSourcesTab));
     }
 
     // ------------------------------------------------------------------ shell
@@ -329,26 +343,13 @@ public sealed class DashboardViewModel : ObservableBase, IDisposable
             ? 100.0 * s.CommittedBytes.Value!.Value / s.CommitLimit.Value!.Value
             : null;
 
-    private void RecordGpu(MonitorSnapshot snap)
-    {
-        if (snap.Details is { } d && snap.DetailsFresh && d.Time > _lastGpuTime)
-        {
-            _gpuHistory.Add(new SeriesPoint(d.Time, Usable(d.Gpu)));
-            _lastGpuTime = d.Time;
-        }
-        else if (!snap.DetailsFresh && _gpuHistory.Count > 0 && _gpuHistory[^1].Value is not null)
-        {
-            _gpuHistory.Add(new SeriesPoint(snap.Now, null)); // stale details show as a gap
-        }
-        _gpuHistory.RemoveAll(p => snap.Now - p.Time > TimeSpan.FromSeconds(WindowChoices.Max() + 10));
-    }
-
     private void UpdateMetrics(MonitorSnapshot snap)
     {
         CpuPanel.Update(Series(snap, s => Usable(s.Cpu)), snap.Now, WindowSeconds);
         MemoryPanel.Update(Series(snap, s => Usable(s.MemoryPercent)), snap.Now, WindowSeconds);
         CommitPanel.Update(Series(snap, CommitPercent), snap.Now, WindowSeconds);
-        GpuPanel.Update(_gpuHistory, snap.Now, WindowSeconds);
+        DiskPanel.Update(Series(snap, s => Usable(s.DiskTimePercent)), snap.Now, WindowSeconds);
+        GpuPanel.Update(snap.GpuHistory.Select(p => new SeriesPoint(p.Time, p.Gpu)).ToList(), snap.Now, WindowSeconds);
         FaultsPanel.Update(Series(snap, s => Usable(s.HardFaultsPerSec)), snap.Now, WindowSeconds);
 
         var last = snap.History.Count > 0 ? snap.History[^1] : null;
@@ -357,51 +358,49 @@ public sealed class DashboardViewModel : ObservableBase, IDisposable
             : "Physical RAM in use";
 
         MemoryBadge = MemoryPanel.Current;
-        MemoryAttention = MemoryPanel.IsAbove;
+        // Steadier than the latest reading: advice and the classifier both use hysteresis.
+        MemoryAttention = snap.Advice.Any(a => a.Id == "memory") || snap.Verdict?.State == BottleneckState.MemoryPressured;
     }
-
-    private IReadOnlyList<ProcessGroup> FreshGroups(MonitorSnapshot? snap)
-        => snap is { DetailsFresh: true, Details: { } d } ? ProcessGrouping.ByName(d.Processes, excludePid: SelfPid) : Array.Empty<ProcessGroup>();
 
     private void UpdateTopApps(MonitorSnapshot snap)
     {
-        var groups = FreshGroups(snap);
+        var groups = snap.Apps; // without Local Pulse
         HasProcessData = groups.Count > 0;
 
         var cpu = groups.Where(g => g.CpuPercent is not null).OrderByDescending(g => g.CpuPercent).Take(6).ToList();
-        FillBars(TopCpu, cpu.Select(g => (g.Name, g.CpuPercent!.Value, $"{g.CpuPercent:0.0}%", Tip(g))).ToList());
+        FillBars(TopCpu, cpu.Select(g => (g.Key, g.DisplayName, g.CpuPercent!.Value, $"{g.CpuPercent:0.0}%", Tip(g))).ToList());
         TopCpuTitle = cpu.FirstOrDefault() is { } tc && tc.CpuPercent >= 0.5
-            ? $"{tc.Name} is the busiest app at {tc.CpuPercent:0.#}% CPU"
+            ? $"{tc.DisplayName} is the busiest app at {tc.CpuPercent:0.#}% CPU"
             : groups.Count > 0 ? "No app is using noticeable CPU" : "Busiest apps by CPU";
 
         var mem = groups.Where(g => g.PrivateBytes is not null).OrderByDescending(g => g.PrivateBytes).Take(6).ToList();
-        FillBars(TopMemory, mem.Select(g => (g.Name, g.PrivateBytes!.Value, Format.Bytes(g.PrivateBytes), Tip(g))).ToList());
+        FillBars(TopMemory, mem.Select(g => (g.Key, g.DisplayName, g.PrivateBytes!.Value, Format.Bytes(g.PrivateBytes), Tip(g))).ToList());
         TopMemoryTitle = mem.FirstOrDefault() is { } tm
-            ? $"{tm.Name} holds the most private memory at {Format.Bytes(tm.PrivateBytes)}"
+            ? $"{tm.DisplayName} holds the most private memory at {Format.Bytes(tm.PrivateBytes)}"
             : "Largest apps by private memory";
 
         var top10 = groups.Where(g => g.PrivateBytes is not null).OrderByDescending(g => g.PrivateBytes).Take(10).ToList();
-        FillBars(TopPrivate, top10.Select(g => (g.Name, g.PrivateBytes!.Value, Format.Bytes(g.PrivateBytes), Tip(g))).ToList());
+        FillBars(TopPrivate, top10.Select(g => (g.Key, g.DisplayName, g.PrivateBytes!.Value, Format.Bytes(g.PrivateBytes), Tip(g))).ToList());
     }
 
-    private static string Tip(ProcessGroup g)
-        => g.Instances == 1 ? g.Name : $"{g.Name}: {g.Instances} instances added together";
+    private static string Tip(AppGroup g)
+        => (g.Members[0].ExecutablePath ?? "Path not shared by Windows") + (g.Members.Count > 1 ? $"\n{g.Members.Count} instances added together" : "");
 
-    /// <summary>Update a bar list in place, keyed by label, scaled to its largest value.</summary>
-    private static void FillBars(ObservableCollection<BarRow> target, IReadOnlyList<(string Label, double Value, string Display, string Tip)> items)
+    /// <summary>Update a bar list in place, keyed by app, scaled to its largest value.</summary>
+    private static void FillBars(ObservableCollection<BarRow> target, IReadOnlyList<(string Key, string Label, double Value, string Display, string Tip)> items)
     {
         double max = items.Count > 0 ? items.Max(i => i.Value) : 0;
         for (int i = 0; i < items.Count; i++)
         {
             var it = items[i];
             BarRow row;
-            if (i < target.Count && target[i].Key == it.Label) row = target[i];
+            if (i < target.Count && target[i].Key == it.Key) row = target[i];
             else
             {
                 int existing = -1;
-                for (int j = i + 1; j < target.Count; j++) if (target[j].Key == it.Label) { existing = j; break; }
+                for (int j = i + 1; j < target.Count; j++) if (target[j].Key == it.Key) { existing = j; break; }
                 if (existing >= 0) { target.Move(existing, i); row = target[i]; }
-                else { row = new BarRow(it.Label); target.Insert(i, row); }
+                else { row = new BarRow(it.Key); target.Insert(i, row); }
             }
             row.Label = it.Label;
             row.Value = it.Display;
@@ -414,7 +413,7 @@ public sealed class DashboardViewModel : ObservableBase, IDisposable
 
     private void UpdateVerdict(MonitorSnapshot snap)
     {
-        var groups = FreshGroups(snap);
+        var groups = snap.Apps; // without Local Pulse
         var topCpu = groups.Where(g => g.CpuPercent is not null).OrderByDescending(g => g.CpuPercent).FirstOrDefault();
         var topMem = groups.Where(g => g.PrivateBytes is not null).OrderByDescending(g => g.PrivateBytes).FirstOrDefault();
         double observed = snap.History.Count > 1 ? (snap.History[^1].Time - snap.History[0].Time).TotalSeconds : 0;
@@ -425,11 +424,14 @@ public sealed class DashboardViewModel : ObservableBase, IDisposable
             Cpu = CpuPanel.Stats,
             Memory = MemoryPanel.Stats,
             Advice = snap.Advice,
+            Bottleneck = snap.Verdict,
+            BottleneckSummary = snap.Summary,
             ObservedSeconds = observed,
-            TopCpu = topCpu is null ? null : (topCpu.Name, topCpu.CpuPercent!.Value),
-            TopMemory = topMem is null ? null : (topMem.Name, topMem.PrivateBytes!.Value),
+            TopCpu = topCpu is null ? null : (topCpu.DisplayName, topCpu.CpuPercent!.Value),
+            TopMemory = topMem is null ? null : (topMem.DisplayName, topMem.PrivateBytes!.Value),
         });
 
+        Evidence = snap.Verdict?.Evidence ?? Array.Empty<string>();
         Headline = _verdict.Headline;
         HeadlineDetail = _verdict.Detail;
         HeadlineAttention = _verdict.Tone == VerdictTone.Review;
@@ -452,18 +454,18 @@ public sealed class DashboardViewModel : ObservableBase, IDisposable
 
         var keep = new HashSet<string>();
         var byKey = Processes.ToDictionary(r => r.Key);
-        string? selfName = all.FirstOrDefault(p => p.Pid == SelfPid)?.Name;
+        var apps = AppGrouper.GroupForDisplay(all); // includes Local Pulse: it is running
 
         if (GroupByApp)
         {
-            foreach (var g in ProcessGrouping.ByName(all))
+            foreach (var g in apps)
             {
-                if (!Matches(g.Name, "")) continue;
-                string key = "app:" + g.Name.ToLowerInvariant();
+                if (!Matches(g.DisplayName, "")) continue;
+                string key = "app:" + g.Key;
                 keep.Add(key);
                 if (!byKey.TryGetValue(key, out var row)) { row = new ProcessRow(key); Processes.Add(row); }
                 row.UpdateFrom(g);
-                row.IsSelf = selfName is not null && g.Name.Equals(selfName, StringComparison.OrdinalIgnoreCase);
+                row.IsSelf = g.Members.Any(p => p.Pid == SelfPid);
             }
         }
         else
@@ -488,7 +490,7 @@ public sealed class DashboardViewModel : ObservableBase, IDisposable
         foreach (var r in Processes) r.SetScale(maxCpu, maxPrivate);
 
         int processCount = all.Count;
-        int appCount = fresh ? ProcessGrouping.ByName(all).Count : 0; // includes Local Pulse: it is running
+        int appCount = apps.Count;
         ProcessesBadge = fresh ? processCount.ToString() : Format.Missing;
 
         if (!fresh)
@@ -644,6 +646,12 @@ public sealed class DashboardViewModel : ObservableBase, IDisposable
             _srcLimit.UpdateFrom(last.CommitLimit, Format.Bytes(last.CommitLimit.Value), snap.Now);
             _srcFaults.UpdateFrom(last.HardFaultsPerSec, last.HardFaultsPerSec.Value is { } f ? $"{f:0}/s" : Format.Missing, snap.Now);
         }
+        if (last is not null)
+        {
+            _srcQueue.UpdateFrom(last.ProcessorQueueLength, last.ProcessorQueueLength.Value is { } q ? $"{q:0}" : Format.Missing, snap.Now);
+            _srcDisk.UpdateFrom(last.DiskTimePercent, Format.Percent(last.DiskTimePercent.Value), snap.Now);
+            _srcDiskQueue.UpdateFrom(last.DiskQueueLength, last.DiskQueueLength.Value is { } dq ? $"{dq:0.0}" : Format.Missing, snap.Now);
+        }
         if (snap.Details is { } d)
             _srcGpu.UpdateFrom(d.Gpu, Format.Percent(d.Gpu.Value), snap.Now, stale: !snap.DetailsFresh);
 
@@ -654,9 +662,8 @@ public sealed class DashboardViewModel : ObservableBase, IDisposable
             ? $"All {Sources.Count} readings are valid"
             : $"{Sources.Count - bad} of {Sources.Count} readings are valid";
 
-        var issues = new List<string>();
-        if (snap.Details?.Issues is { Count: > 0 } list) issues.AddRange(list);
-        if (issues.Count == 0 && !string.IsNullOrEmpty(snap.CollectorError)) issues.Add(snap.CollectorError!);
+        // The monitor joins collector issues and feature notes with this separator.
+        var issues = (snap.CollectorError ?? "").Split(" · ", StringSplitOptions.RemoveEmptyEntries).ToList();
         Issues = string.Join("\n", issues);
         HasIssues = issues.Count > 0;
     }

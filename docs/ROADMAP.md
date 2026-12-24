@@ -4,7 +4,7 @@ Local Pulse is delivered in incremental milestones. Each milestone has an explic
 exit bar; later milestones add system *changes* only behind confirmation,
 revalidation, and reversibility.
 
-## Milestone A — Better evidence (in progress)
+## Milestone A — Better evidence (code complete)
 
 Expanded telemetry, honest data-quality handling, a deterministic rule engine, and
 app grouping. **No system modifications.**
@@ -17,15 +17,24 @@ app grouping. **No system modifications.**
       CPU deltas.
 - [x] Deterministic rule engine ported from the prototype, covered by tests.
 - [x] WPF dashboard, tray icon, "Start with Windows".
-- [ ] Richer memory-pressure classifier (normal / high-utilization / probable
-      pressure / insufficient evidence) with hysteresis and cooldowns.
-- [ ] App grouping by verified executable identity.
+- [x] Bottleneck classifier covering memory pressure, CPU and disk, with hysteresis;
+      advice has hysteresis and a cooldown.
+- [x] App grouping by verified executable identity.
+- [x] Tabbed dashboard with light and dark palettes.
+
+Before tagging v0.3.0: use it on real PCs for a few days, a tester round, then sign the
+release.
 
 ## Milestone B — Review and guided actions
 
 App-level resource attribution, startup inventory, storage inventory, and manual
 test sessions. Users can understand a proposed intervention and measure its outcome
 **without any automated change**.
+
+- [x] App-level resource attribution (receipts and spike contributors).
+- [x] Manual before/after test sessions.
+- [ ] Startup inventory.
+- [ ] Storage inventory.
 
 ## Milestone C — Controlled automation
 

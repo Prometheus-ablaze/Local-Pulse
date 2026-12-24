@@ -6,6 +6,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Input;
+using LocalPulse.App.Services;
 using LocalPulse.App.ViewModels;
 using KeyEventArgs = System.Windows.Input.KeyEventArgs;
 using ListSortDirection = System.ComponentModel.ListSortDirection;
@@ -31,6 +32,7 @@ public partial class MainWindow : Window
         _vm = vm;
         DataContext = vm;
         InitializeComponent();
+        SourceInitialized += (_, _) => ThemeService.ApplyTitleBar(this);
         _vm.PropertyChanged += OnVmPropertyChanged;
         Loaded += (_, _) =>
         {
@@ -122,6 +124,21 @@ public partial class MainWindow : Window
         else _vm.SelectedTab = DashboardViewModel.TabStorage;
     }
 
+    private void OnExperimentClick(object sender, RoutedEventArgs e) => _vm.AdvanceExperiment();
+
+    private void OnHeatmapMetricChecked(object sender, RoutedEventArgs e)
+    {
+        if (sender is FrameworkElement { Tag: string metric }) _vm.HeatmapMetric = metric;
+    }
+
+    private void OnClearHistoryClick(object sender, RoutedEventArgs e)
+    {
+        var answer = System.Windows.MessageBox.Show(this,
+            "Delete the hourly history recorded on this PC? This can't be undone.",
+            "Local Pulse", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No);
+        if (answer == MessageBoxResult.Yes) _vm.ClearHistory();
+    }
+
     private void OnOpenStorageSettings(object sender, RoutedEventArgs e)
     {
         try { Process.Start(new ProcessStartInfo("ms-settings:storagesense") { UseShellExecute = true }); }
@@ -144,10 +161,10 @@ public partial class MainWindow : Window
         if (Keyboard.Modifiers != ModifierKeys.Control) return;
         switch (e.Key)
         {
-            case >= Key.D1 and <= Key.D6:
+            case >= Key.D1 and <= Key.D8:
                 _vm.SelectedTab = e.Key - Key.D1;
                 break;
-            case >= Key.NumPad1 and <= Key.NumPad6:
+            case >= Key.NumPad1 and <= Key.NumPad8:
                 _vm.SelectedTab = e.Key - Key.NumPad1;
                 break;
             case Key.F:
@@ -206,6 +223,7 @@ public partial class MainWindow : Window
                 cpu = Stats(_vm.CpuPanel),
                 memory = Stats(_vm.MemoryPanel),
                 commit = Stats(_vm.CommitPanel),
+                disk = Stats(_vm.DiskPanel),
                 gpu = Stats(_vm.GpuPanel),
                 hardFaultsPerSec = Stats(_vm.FaultsPanel),
             },
@@ -214,6 +232,12 @@ public partial class MainWindow : Window
             detailsFresh = snap.DetailsFresh,
             collectorError = snap.CollectorError,
             advice = snap.Advice,
+            verdict = snap.Verdict is { } v
+                ? new { state = v.State.ToString(), headline = v.Headline, evidence = v.Evidence, since = v.Since }
+                : null,
+            receipts = snap.Receipts,
+            spikes = snap.Spikes,
+            gpuHistory = snap.GpuHistory.Select(g => new { time = g.Time, percent = g.Gpu }),
             history = snap.History,
             details = snap.Details,
         };

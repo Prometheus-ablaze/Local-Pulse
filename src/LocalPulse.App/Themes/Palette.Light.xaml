@@ -1,0 +1,22 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- Light palette. Loaded before Theme.xaml, which refers to these keys (see ThemeService).
+         Both palettes must define the same keys. -->
+    <SolidColorBrush x:Key="Paper" Color="#FFF3F5F1" />
+    <SolidColorBrush x:Key="Sheet" Color="#FFFFFFFF" />
+    <SolidColorBrush x:Key="Graphite" Color="#FF1D2924" />
+    <SolidColorBrush x:Key="Trace" Color="#FF34413B" />
+    <SolidColorBrush x:Key="Pencil" Color="#FF5E6B64" />
+    <SolidColorBrush x:Key="Rule" Color="#FFDCE2DA" />
+    <SolidColorBrush x:Key="GridLine" Color="#FFE7ECE5" />
+    <SolidColorBrush x:Key="Track" Color="#FFEDF1EC" />
+    <SolidColorBrush x:Key="BarMuted" Color="#FFC3CBC5" />
+    <SolidColorBrush x:Key="ControlBorder" Color="#FFA9B5AD" />
+    <SolidColorBrush x:Key="Pulse" Color="#FF1F6B47" />
+    <SolidColorBrush x:Key="PulseHover" Color="#FF185538" />
+    <SolidColorBrush x:Key="PulseSoft" Color="#FFE4EEE6" />
+    <SolidColorBrush x:Key="Hover" Color="#FFEBF0EA" />
+    <SolidColorBrush x:Key="Signal" Color="#FFB85F00" />
+    <SolidColorBrush x:Key="SignalText" Color="#FF8F4A00" />
+    <SolidColorBrush x:Key="SignalSoft" Color="#FFFBF0E1" />
+</ResourceDictionary>

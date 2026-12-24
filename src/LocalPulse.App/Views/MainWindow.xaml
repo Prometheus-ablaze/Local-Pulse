@@ -18,6 +18,7 @@
             <Setter Property="AlertBrush" Value="{StaticResource Signal}" />
             <Setter Property="GridBrush" Value="{StaticResource GridLine}" />
             <Setter Property="LabelBrush" Value="{StaticResource Pencil}" />
+            <Setter Property="SurfaceBrush" Value="{StaticResource Sheet}" />
             <Setter Property="LabelFont" Value="{StaticResource DataFont}" />
         </Style>
 
@@ -55,7 +56,7 @@
                     </StackPanel>
 
                     <c:StripChart Grid.Column="1" Points="{Binding Points}" Threshold="{Binding Threshold}"
-                                  Maximum="{Binding Maximum}" Unit="{Binding Unit}" ShowTimeAxis="{Binding ShowTimeAxis}"
+                                  Maximum="{Binding Maximum}" Unit="{Binding Unit}" ShowTimeAxis="{Binding ShowTimeAxis}" Marks="{Binding Marks}"
                                   WindowSeconds="{Binding DataContext.WindowSeconds, RelativeSource={RelativeSource AncestorType=Window}}"
                                   MinHeight="88" AutomationProperties.Name="{Binding Title}">
                         <c:StripChart.Style>
@@ -201,7 +202,7 @@
                     <TextBlock Text="{Binding Status}" Style="{StaticResource Caption}" />
                     <TextBlock Text="{Binding Updated}" Style="{StaticResource Caption}" Margin="0,2,0,0" />
                     <TextBlock Style="{StaticResource Caption}" Margin="0,12,0,0"
-                               Text="Ctrl+1 to Ctrl+6 switch tabs. Ctrl+F filters processes." />
+                               Text="Ctrl+1 to Ctrl+8 switch tabs. Ctrl+F filters processes." />
                 </StackPanel>
 
                 <StackPanel KeyboardNavigation.DirectionalNavigation="Cycle" KeyboardNavigation.TabNavigation="Once"
@@ -322,10 +323,20 @@
                         </Grid>
                     </RadioButton>
 
+                    <RadioButton Style="{StaticResource RailTab}" GroupName="Tabs" Tag="5" Checked="OnTabChecked"
+                                 IsChecked="{Binding IsHistoryTab, Mode=OneWay}" ToolTip="Ctrl+6">
+                        <TextBlock Text="History" VerticalAlignment="Center" />
+                    </RadioButton>
+
+                    <RadioButton Style="{StaticResource RailTab}" GroupName="Tabs" Tag="6" Checked="OnTabChecked"
+                                 IsChecked="{Binding IsExperimentTab, Mode=OneWay}" ToolTip="Ctrl+7">
+                        <TextBlock Text="Test a change" VerticalAlignment="Center" />
+                    </RadioButton>
+
                     <Border Height="1" Background="{StaticResource Rule}" Margin="14,10" />
 
-                    <RadioButton Style="{StaticResource RailTab}" GroupName="Tabs" Tag="5" Checked="OnTabChecked"
-                                 IsChecked="{Binding IsSourcesTab, Mode=OneWay}" ToolTip="Ctrl+6">
+                    <RadioButton Style="{StaticResource RailTab}" GroupName="Tabs" Tag="7" Checked="OnTabChecked"
+                                 IsChecked="{Binding IsSourcesTab, Mode=OneWay}" ToolTip="Ctrl+8">
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
@@ -368,6 +379,16 @@
                                     <TextBlock Text="{Binding Headline}" Style="{StaticResource Display}"
                                                AutomationProperties.LiveSetting="Polite" />
                                     <TextBlock Text="{Binding HeadlineDetail}" Style="{StaticResource Lead}" Margin="0,8,0,0" />
+                                    <Expander Header="What was measured" Style="{StaticResource Disclosure}" Margin="0,8,0,0"
+                                              Visibility="{Binding HasEvidence, Converter={StaticResource BoolToVis}}">
+                                        <ItemsControl ItemsSource="{Binding Evidence}" Focusable="False">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <TextBlock Text="{Binding}" Style="{StaticResource Note}" Margin="0,0,0,4" />
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </Expander>
                                 </StackPanel>
                             </Grid>
 
@@ -376,7 +397,30 @@
                                 <ContentControl Content="{Binding CpuPanel}" ContentTemplate="{StaticResource MetricRow}" Focusable="False" />
                                 <ContentControl Content="{Binding MemoryPanel}" ContentTemplate="{StaticResource MetricRow}" Focusable="False" />
                                 <ContentControl Content="{Binding CommitPanel}" ContentTemplate="{StaticResource MetricRow}" Focusable="False" />
+                                <ContentControl Content="{Binding DiskPanel}" ContentTemplate="{StaticResource MetricRow}" Focusable="False" />
                                 <ContentControl Content="{Binding GpuPanel}" ContentTemplate="{StaticResource MetricRow}" Focusable="False" />
+                            </StackPanel>
+
+                            <StackPanel Margin="0,20,0,0" Visibility="{Binding HasSpikes, Converter={StaticResource BoolToVis}}">
+                                <TextBlock Text="CPU spikes above 80%, and who was busy" Style="{StaticResource BlockTitle}" FontSize="{StaticResource LeadSize}" />
+                                <TextBlock Text="Triangles on the CPU chart mark these moments. App shares come from the nearest 10-second process reading."
+                                           Style="{StaticResource Caption}" Margin="0,2,0,8" />
+                                <ItemsControl ItemsSource="{Binding Spikes}" Focusable="False">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate DataType="{x:Type vm:SpikeRow}">
+                                            <Grid Margin="0,3">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="110" />
+                                                    <ColumnDefinition Width="60" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Text="{Binding Time}" FontFamily="{StaticResource DataFont}" Foreground="{StaticResource Pencil}" />
+                                                <TextBlock Grid.Column="1" Text="{Binding Cpu}" FontFamily="{StaticResource DataFont}" Foreground="{StaticResource SignalText}" />
+                                                <TextBlock Grid.Column="2" Text="{Binding Who}" TextTrimming="CharacterEllipsis" />
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
                             </StackPanel>
 
                             <Grid Margin="0,28,0,0">
@@ -738,6 +782,130 @@
                                 <TextBlock Style="{StaticResource Note}"
                                            Text="Evidence comes first. CPU and memory suggestions need at least 30 seconds of readings, and every change is yours to make. Lower usage on its own doesn't mean the PC got faster." />
                             </Border>
+                        </StackPanel>
+                    </ScrollViewer>
+
+                    <!-- ======================================== History -->
+                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="36,28,36,36"
+                                  Visibility="{Binding IsHistoryTab, Converter={StaticResource BoolToVis}}">
+                        <StackPanel MaxWidth="1000" HorizontalAlignment="Left">
+                            <TextBlock Text="{Binding HistoryTitle}" Style="{StaticResource SectionTitle}" />
+                            <TextBlock Style="{StaticResource Note}" Margin="0,8,0,16"
+                                       Text="CPU time adds up across all processors, so one busy app can pass clock time. It is estimated from a reading every 10 seconds. Local Pulse leaves itself out." />
+                            <Border BorderBrush="{StaticResource Rule}" BorderThickness="1" CornerRadius="8" Padding="1"
+                                    Visibility="{Binding HasReceipts, Converter={StaticResource BoolToVis}}">
+                                <DataGrid ItemsSource="{Binding Receipts}" Style="{StaticResource DataTable}" CanUserSortColumns="False"
+                                          AutomationProperties.Name="Resource use per app since Local Pulse started">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="App" Binding="{Binding App}" Width="*" MinWidth="220" />
+                                        <DataGridTextColumn Header="CPU time" Binding="{Binding CpuTime}" Width="130"
+                                                            HeaderStyle="{StaticResource GridHeaderRight}" ElementStyle="{StaticResource CellNumber}" />
+                                        <DataGridTextColumn Header="Average CPU" Binding="{Binding AverageCpu}" Width="130"
+                                                            HeaderStyle="{StaticResource GridHeaderRight}" ElementStyle="{StaticResource CellNumber}" />
+                                        <DataGridTextColumn Header="Peak private memory" Binding="{Binding PeakPrivate}" Width="180"
+                                                            HeaderStyle="{StaticResource GridHeaderRight}" ElementStyle="{StaticResource CellNumber}" />
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                            </Border>
+                            <TextBlock Text="The first process reading takes a few seconds." Style="{StaticResource Caption}"
+                                       Visibility="{Binding HasReceipts, Converter={StaticResource InverseBoolToVis}}" />
+
+                            <TextBlock Text="Your usual pattern" Style="{StaticResource BlockTitle}" FontSize="{StaticResource TitleSize}" Margin="0,36,0,0" />
+                            <TextBlock Text="{Binding BaselineSummary}" Margin="0,6,0,0" MaxWidth="720" HorizontalAlignment="Left" TextWrapping="Wrap" LineHeight="21">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding BaselineIsNotice}" Value="True">
+                                                <Setter Property="Foreground" Value="{StaticResource SignalText}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+                            <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                                <CheckBox Style="{StaticResource ToggleChip}" Content="Record hourly averages on this PC"
+                                          IsChecked="{Binding RecordHistory, Mode=TwoWay}"
+                                          ToolTip="Kept for 30 days in your local app data folder. Off unless you turn it on." />
+                                <Button Style="{StaticResource SecondaryButton}" Content="Delete recorded history" Margin="8,0,0,0" Click="OnClearHistoryClick" />
+                            </StackPanel>
+                            <TextBlock Text="{Binding BaselineStatus}" Style="{StaticResource Caption}" Margin="0,8,0,0" />
+
+                            <StackPanel Margin="0,20,0,0" Visibility="{Binding HasHeatmap, Converter={StaticResource BoolToVis}}">
+                                <Grid Margin="0,0,0,10">
+                                    <TextBlock Text="Busiest hours of the week: darker means higher use" Style="{StaticResource BlockTitle}" VerticalAlignment="Center" />
+                                    <Border Background="{StaticResource Track}" CornerRadius="7" Padding="3" HorizontalAlignment="Right">
+                                        <StackPanel Orientation="Horizontal">
+                                            <RadioButton Style="{StaticResource Segment}" GroupName="Heat" Content="CPU" Tag="cpu" MinHeight="28"
+                                                         IsChecked="{Binding IsHeatmapCpu, Mode=OneWay}" Checked="OnHeatmapMetricChecked" />
+                                            <RadioButton Style="{StaticResource Segment}" GroupName="Heat" Content="Memory" Tag="memory" MinHeight="28"
+                                                         IsChecked="{Binding IsHeatmapMemory, Mode=OneWay}" Checked="OnHeatmapMetricChecked" />
+                                        </StackPanel>
+                                    </Border>
+                                </Grid>
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="40" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="182" />
+                                        <RowDefinition Height="Auto" />
+                                    </Grid.RowDefinitions>
+                                    <UniformGrid Rows="7" Columns="1"><TextBlock Text="Sun" Style="{StaticResource Caption}" FontSize="11" VerticalAlignment="Center" /><TextBlock Text="Mon" Style="{StaticResource Caption}" FontSize="11" VerticalAlignment="Center" /><TextBlock Text="Tue" Style="{StaticResource Caption}" FontSize="11" VerticalAlignment="Center" /><TextBlock Text="Wed" Style="{StaticResource Caption}" FontSize="11" VerticalAlignment="Center" /><TextBlock Text="Thu" Style="{StaticResource Caption}" FontSize="11" VerticalAlignment="Center" /><TextBlock Text="Fri" Style="{StaticResource Caption}" FontSize="11" VerticalAlignment="Center" /><TextBlock Text="Sat" Style="{StaticResource Caption}" FontSize="11" VerticalAlignment="Center" /></UniformGrid>
+                                    <ItemsControl Grid.Column="1" ItemsSource="{Binding HeatCells}" Focusable="False"
+                                                  AutomationProperties.Name="Use by day of week and hour">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <UniformGrid Rows="7" Columns="24" />
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate DataType="{x:Type vm:HeatCell}">
+                                                <Border Background="{StaticResource Track}" Margin="1" CornerRadius="2" ToolTip="{Binding Tooltip}">
+                                                    <Border Background="{Binding Fill}" CornerRadius="2" />
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <Grid Grid.Row="1" Grid.Column="1" Margin="1,4,0,0">
+                                        <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="00" Style="{StaticResource Caption}" FontSize="11" /><TextBlock Grid.Column="6" Text="06" Style="{StaticResource Caption}" FontSize="11" /><TextBlock Grid.Column="12" Text="12" Style="{StaticResource Caption}" FontSize="11" /><TextBlock Grid.Column="18" Text="18" Style="{StaticResource Caption}" FontSize="11" />
+                                    </Grid>
+                                </Grid>
+                            </StackPanel>
+                        </StackPanel>
+                    </ScrollViewer>
+
+                    <!-- ======================================== Test a change -->
+                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="36,28,36,36"
+                                  Visibility="{Binding IsExperimentTab, Converter={StaticResource BoolToVis}}">
+                        <StackPanel MaxWidth="900" HorizontalAlignment="Left">
+                            <TextBlock Text="Did your change make a measurable difference?" Style="{StaticResource SectionTitle}" />
+                            <TextBlock Text="{Binding ExperimentInstructions}" Style="{StaticResource Lead}" Margin="0,8,0,0" />
+                            <StackPanel Orientation="Horizontal" Margin="0,18,0,0">
+                                <Button Style="{StaticResource PrimaryButton}" Content="{Binding ExperimentButton}" Click="OnExperimentClick" />
+                                <TextBlock Text="{Binding ExperimentElapsed}" FontFamily="{StaticResource DataFont}" FontSize="{StaticResource LeadSize}"
+                                           VerticalAlignment="Center" Margin="16,0,0,0" />
+                            </StackPanel>
+
+                            <StackPanel Margin="0,28,0,0" Visibility="{Binding HasExperimentReport, Converter={StaticResource BoolToVis}}">
+                                <Border BorderBrush="{StaticResource Rule}" BorderThickness="1" CornerRadius="8" Padding="1">
+                                    <DataGrid ItemsSource="{Binding ExperimentRows}" Style="{StaticResource DataTable}" CanUserSortColumns="False"
+                                              AutomationProperties.Name="Before and after comparison">
+                                        <DataGrid.Columns>
+                                            <DataGridTextColumn Header="Reading" Binding="{Binding Metric}" Width="130" />
+                                            <DataGridTextColumn Header="Before" Binding="{Binding Baseline}" Width="110"
+                                                                HeaderStyle="{StaticResource GridHeaderRight}" ElementStyle="{StaticResource CellNumber}" />
+                                            <DataGridTextColumn Header="After" Binding="{Binding After}" Width="110"
+                                                                HeaderStyle="{StaticResource GridHeaderRight}" ElementStyle="{StaticResource CellNumber}" />
+                                            <DataGridTextColumn Header="Difference, with 95% confidence range" Binding="{Binding Difference}" Width="*" MinWidth="260"
+                                                                HeaderStyle="{StaticResource GridHeaderRight}" ElementStyle="{StaticResource CellNumber}" />
+                                            <DataGridTextColumn Header="Result" Binding="{Binding Outcome}" Width="180" />
+                                        </DataGrid.Columns>
+                                    </DataGrid>
+                                </Border>
+                                <TextBlock Text="{Binding ExperimentSummary}" Style="{StaticResource Note}" Margin="0,12,0,0" />
+                            </StackPanel>
                         </StackPanel>
                     </ScrollViewer>
 

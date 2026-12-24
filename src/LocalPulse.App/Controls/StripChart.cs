@@ -16,6 +16,9 @@ namespace LocalPulse.App.Controls;
 /// <summary>One plotted reading: how many seconds before "now", and its value (null is a gap).</summary>
 public readonly record struct ChartPoint(double SecondsAgo, double? Value);
 
+/// <summary>An event to flag along the top edge, seconds before "now".</summary>
+public readonly record struct ChartMark(double SecondsAgo);
+
 /// <summary>
 /// A strip-chart recorder: a time series drawn left (oldest) to right (now) on a faint
 /// grid. Following the data-storytelling rule "grey first, colour with purpose", the
@@ -48,7 +51,13 @@ public sealed class StripChart : FrameworkElement
     public static readonly DependencyProperty ShowTimeAxisProperty = Register(nameof(ShowTimeAxis), typeof(bool), false);
     public bool ShowTimeAxis { get => (bool)GetValue(ShowTimeAxisProperty); set => SetValue(ShowTimeAxisProperty, value); }
 
+    public static readonly DependencyProperty MarksProperty = Register(nameof(Marks), typeof(IReadOnlyList<ChartMark>), null);
+    public IReadOnlyList<ChartMark>? Marks { get => (IReadOnlyList<ChartMark>?)GetValue(MarksProperty); set => SetValue(MarksProperty, value); }
+
     // ---- brushes ----
+    public static readonly DependencyProperty SurfaceBrushProperty = Register(nameof(SurfaceBrush), typeof(Brush), Brushes.White);
+    public Brush SurfaceBrush { get => (Brush)GetValue(SurfaceBrushProperty); set => SetValue(SurfaceBrushProperty, value); }
+
     public static readonly DependencyProperty TraceBrushProperty = Register(nameof(TraceBrush), typeof(Brush), Brushes.DimGray);
     public Brush TraceBrush { get => (Brush)GetValue(TraceBrushProperty); set => SetValue(TraceBrushProperty, value); }
 
@@ -173,6 +182,22 @@ public sealed class StripChart : FrameworkElement
             prev = p;
         }
 
+        // Event flags: small triangles on the top edge.
+        foreach (var mark in Marks ?? Array.Empty<ChartMark>())
+        {
+            if (mark.SecondsAgo > window) continue;
+            double x = X(mark.SecondsAgo);
+            var flag = new StreamGeometry();
+            using (var g = flag.Open())
+            {
+                g.BeginFigure(new Point(x - 4, 0), isFilled: true, isClosed: true);
+                g.LineTo(new Point(x + 4, 0), false, false);
+                g.LineTo(new Point(x, 6), false, false);
+            }
+            flag.Freeze();
+            dc.DrawGeometry(AlertBrush, null, flag);
+        }
+
         // Latest reading marker.
         if (last is { Value: { } lv } lp)
         {
@@ -199,10 +224,10 @@ public sealed class StripChart : FrameworkElement
             var ft = MakeText(text, dip, TraceBrush, 12, FontWeights.SemiBold);
             double tx = x + 8 + ft.Width > plotRight ? x - 8 - ft.Width : x + 8;
             var bg = new Rect(tx - 5, plotTop, ft.Width + 10, ft.Height + 4);
-            dc.DrawRoundedRectangle(Brushes.White, Frozen(new Pen(GridBrush, 1)), bg, 3, 3);
+            dc.DrawRoundedRectangle(SurfaceBrush, Frozen(new Pen(GridBrush, 1)), bg, 3, 3);
             dc.DrawText(ft, new Point(tx, plotTop + 2));
             if (nearest.Value is { } dv)
-                dc.DrawEllipse(Brushes.White, Frozen(new Pen(TraceBrush, 1.5)), new Point(x, Y(dv)), 3.5, 3.5);
+                dc.DrawEllipse(SurfaceBrush, Frozen(new Pen(TraceBrush, 1.5)), new Point(x, Y(dv)), 3.5, 3.5);
         }
     }
 

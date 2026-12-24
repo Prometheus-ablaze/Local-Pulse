@@ -21,6 +21,9 @@ public sealed class AppSettings
     /// <summary>Chart and statistics window in seconds: 60, 180 or 360.</summary>
     public int WindowSeconds { get; set; } = 360;
 
+    /// <summary>Opt-in: keep a local hourly history (30 days) to compare each hour with this PC's normal range.</summary>
+    public bool RecordHourlyHistory { get; set; }
+
     private static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = true };
 
     public static AppSettings Load()

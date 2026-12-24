@@ -1,5 +1,5 @@
 using LocalPulse.App.Controls;
-using LocalPulse.Core.Analytics;
+using LocalPulse.Core.Analysis;
 
 namespace LocalPulse.App.ViewModels;
 
@@ -29,6 +29,10 @@ public sealed class MetricPanel : ObservableBase
 
     private IReadOnlyList<ChartPoint> _points = Array.Empty<ChartPoint>();
     public IReadOnlyList<ChartPoint> Points { get => _points; private set => Set(ref _points, value); }
+
+    private IReadOnlyList<ChartMark> _marks = Array.Empty<ChartMark>();
+    /// <summary>Events to flag along the top of the chart.</summary>
+    public IReadOnlyList<ChartMark> Marks { get => _marks; set => Set(ref _marks, value); }
 
     private string _mean = Format.Missing;
     public string Mean { get => _mean; private set => Set(ref _mean, value); }
@@ -74,7 +78,7 @@ public sealed class MetricPanel : ObservableBase
             .Select(p => new ChartPoint(Math.Max(0, (now - p.Time).TotalSeconds), p.Value))
             .ToList();
 
-        string fmt = Unit == "%" ? "0" : "0";
+        const string fmt = "0";
         Current = Show(stats.Current, fmt);
         IsAbove = HasThreshold && stats.Current is { } c && c >= Threshold;
         Mean = Show(stats.Mean, fmt);
@@ -83,9 +87,9 @@ public sealed class MetricPanel : ObservableBase
         Above = !HasThreshold ? "" : stats.Count == 0 ? Format.Missing : Format.Duration(stats.SecondsAbove);
         Trend = stats.Trend switch
         {
-            Core.Analytics.Trend.Rising => "Rising",
-            Core.Analytics.Trend.Falling => "Falling",
-            Core.Analytics.Trend.Steady => "Steady",
+            Core.Analysis.Trend.Rising => "Rising",
+            Core.Analysis.Trend.Falling => "Falling",
+            Core.Analysis.Trend.Steady => "Steady",
             _ => "",
         };
     }

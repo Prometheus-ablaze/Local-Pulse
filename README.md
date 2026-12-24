@@ -16,9 +16,13 @@ This is an active migration from the original Node + browser prototype to a nati
 **C# / .NET 8 / WPF** desktop application with a system-tray icon and an optional
 "Start with Windows" setting.
 
-**Implemented today (Milestone A):**
+**Implemented today (v0.3):**
 
-- Native WPF dashboard matching the project design system.
+- Tabbed native WPF dashboard that follows the Windows light or dark app mode.
+- Bottleneck classifier (CPU, memory, disk or mixed) that needs two agreeing signals
+  before it names a resource. See [`docs/bottleneck-classifier.md`](docs/bottleneck-classifier.md).
+- Apps grouped by executable path, so two programs with the same file name stay separate.
+- Per-app receipts, CPU spike attribution, before/after tests and an opt-in hourly history.
 - Live telemetry: CPU utilization, physical memory, committed memory + commit
   limit, hard page faults, busiest GPU engine, fixed-drive capacity, and
   per-process CPU / working set / private bytes.
@@ -33,28 +37,28 @@ This is an active migration from the original Node + browser prototype to a nati
 - Local JSON report export, pause-display, resource sorting, and an expandable
   process view.
 
-**Planned (see [`docs/ROADMAP.md`](docs/ROADMAP.md)):** a richer memory-pressure
-classifier, app grouping with guided (confirmed, reversible) actions, startup and
-storage review, and a before/after verification workflow.
+**Planned:** see [`docs/ROADMAP.md`](docs/ROADMAP.md).
 
 ## Using the dashboard
 
-Six tabs down the left side. Each tab shows its own live reading, so the tab list
+Eight tabs down the left side. Each tab shows its own live reading, so the tab list
 works as a status board:
 
 | Tab | What it answers |
 |-----|-----------------|
-| Overview | A plain-language headline written from the data, then CPU, memory, commit charge and GPU on one shared time axis, with average, 95th percentile, peak and time above 85%. |
+| Overview | A plain-language headline naming the tightest resource, with the measurements behind it. Then CPU, memory, commit charge, disk and GPU on one shared time axis, with average, 95th percentile, peak and time above 85%. CPU spikes are marked with the apps that were busy. |
 | Processes | Every accessible process, or grouped by app. Filter, sort any column, Ctrl+C to copy rows. |
 | Memory | Physical memory, commit charge against its limit, hard page faults, and the largest apps by private bytes. |
 | Storage | Each drive's used space against the 15% free review line. |
 | Advice | Suggestions with their evidence, confidence, and how to check whether a change helped. |
+| History | CPU time and peak memory per app since Local Pulse started, and an opt-in hourly record that shows what is normal for this PC. |
+| Test a change | A before/after measurement around one change you make yourself, with a confidence range and a "too noisy to tell" answer. |
 | Data sources | Where each reading comes from and whether Windows is sharing it right now. |
 
 Choose 1, 3 or 6 minutes at the top right; charts and statistics follow it. Hover
 any chart to read a point.
 
-Shortcuts: Ctrl+1 to Ctrl+6 switch tabs, Ctrl+F filters processes, Ctrl+G toggles
+Shortcuts: Ctrl+1 to Ctrl+8 switch tabs, Ctrl+F filters processes, Ctrl+G toggles
 grouping, Ctrl+P pauses the display, Ctrl+S saves a report.
 
 ## Requirements

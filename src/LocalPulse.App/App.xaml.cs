@@ -28,6 +28,13 @@ public partial class App : System.Windows.Application
     {
         base.OnStartup(e);
 
+        int shots = Array.IndexOf(e.Args, ScreenshotRunner.Argument);
+        if (shots >= 0 && shots + 1 < e.Args.Length)
+        {
+            RunScreenshots(e.Args[shots + 1]);
+            return;
+        }
+
         // Single instance guard.
         _singleInstance = new Mutex(initiallyOwned: true, "LocalPulse.SingleInstance", out bool isNew);
         if (!isNew)
@@ -47,7 +54,9 @@ public partial class App : System.Windows.Application
         _monitor = new MonitorService();
         _monitor.Start();
 
-        _vm = new DashboardViewModel(_monitor, _settings.SelectedTab, _settings.WindowSeconds);
+        _vm = new DashboardViewModel(_monitor, _settings.SelectedTab, _settings.WindowSeconds) { BaselineDirectory = AppPaths.BaselineDir };
+        _vm.RecordHistory = _settings.RecordHourlyHistory; // opt-in; off unless the user turned it on
+        _vm.RecordHistoryChanged += enabled => { _settings.RecordHourlyHistory = enabled; _settings.Save(); };
 
         // The window is built on demand (ShowWindow) and released when it goes to the tray,
         // so a tray-only Local Pulse carries no dashboard in memory.
@@ -57,18 +66,28 @@ public partial class App : System.Windows.Application
         _tray.ExitRequested += ExitApp;
         _tray.StartWithWindowsToggled += OnStartWithWindowsToggled;
 
+        // The tray follows the verdict on its own timer, because dashboard refreshes stop
+        // while the window is closed. The verdict is already computed; this only reads it.
+        _trayTimer = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(6) };
+        _trayTimer.Tick += (_, _) => _tray?.SetVerdict(_monitor?.CurrentVerdict);
+        _trayTimer.Start();
+
         // Start hidden to tray when launched with --tray (autostart), else show.
         bool startHidden = e.Args.Contains(StartupManager.StartMinimizedArg);
         if (!startHidden) ShowWindow();
     }
 
     private bool _shuttingDown;
+    private System.Windows.Threading.DispatcherTimer? _trayTimer;
+
+    private async void RunScreenshots(string folder) => Shutdown(await ScreenshotRunner.RunAsync(folder));
 
     private void ShowWindow()
     {
         if (_vm is null || _shuttingDown) return;
         if (_window is null)
         {
+            ThemeService.Load(ThemeService.WindowsPrefersDark());
             _window = new MainWindow(_vm) { CloseToTray = _settings.CloseToTray };
             _window.HideToTrayRequested += OnHiddenToTray;
             _window.ExitRequested += ExitApp;
@@ -133,6 +152,7 @@ public partial class App : System.Windows.Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        _trayTimer?.Stop();
         _tray?.Dispose();
         _vm?.Dispose();
         _monitor?.DisposeAsync().AsTask().GetAwaiter().GetResult();

@@ -1,4 +1,4 @@
-namespace LocalPulse.Core.Analytics;
+namespace LocalPulse.Core.Analysis;
 
 /// <summary>Direction of a series across its window, judged conservatively.</summary>
 public enum Trend

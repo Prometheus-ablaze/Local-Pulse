@@ -1,4 +1,4 @@
-using LocalPulse.Core.Analytics;
+using LocalPulse.Core.Attribution;
 using LocalPulse.Core.Telemetry;
 
 namespace LocalPulse.App.ViewModels;
@@ -80,19 +80,19 @@ public sealed class ProcessRow : ObservableBase
         SetCpu(s.Cpu.IsUsable ? s.Cpu.Value : null, s.Cpu.Status);
         SetPrivate(s.PrivateBytes.IsUsable ? s.PrivateBytes.Value : null, s.PrivateBytes.Status);
         SetWorkingSet(s.WorkingSet.IsUsable ? s.WorkingSet.Value : null);
-        Tooltip = s.ExecutablePath ?? "Path not accessible without administrator rights";
+        Tooltip = s.ExecutablePath ?? "Path not shared by Windows";
     }
 
-    public void UpdateFrom(ProcessGroup g)
+    public void UpdateFrom(AppGroup g)
     {
-        Name = g.Name;
-        IdDisplay = g.Instances == 1 ? "1" : g.Instances.ToString();
-        IdSort = g.Instances;
+        Name = g.DisplayName;
+        IdDisplay = g.Members.Count.ToString();
+        IdSort = g.Members.Count;
         SetCpu(g.CpuPercent, g.CpuPercent is null ? Availability.WarmingUp : Availability.Valid);
         SetPrivate(g.PrivateBytes, g.PrivateBytes is null ? Availability.AccessDenied : Availability.Valid);
         SetWorkingSet(g.WorkingSetBytes);
-        Tooltip = (g.ExecutablePath ?? "Path not accessible without administrator rights") +
-                  (g.Instances > 1 ? $"\n{g.Instances} instances added together" : "");
+        Tooltip = (g.Members[0].ExecutablePath ?? "Path not shared by Windows") +
+                  (g.Members.Count > 1 ? $"\n{g.Members.Count} instances added together" : "");
     }
 
     /// <summary>Scale the inline bars against the largest value in the current list.</summary>

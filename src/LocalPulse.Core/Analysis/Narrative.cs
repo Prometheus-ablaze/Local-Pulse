@@ -1,6 +1,6 @@
 using LocalPulse.Core.Rules;
 
-namespace LocalPulse.Core.Analytics;
+namespace LocalPulse.Core.Analysis;
 
 /// <summary>How the headline should be read. Drives emphasis, never a diagnosis.</summary>
 public enum VerdictTone
@@ -34,6 +34,10 @@ public sealed record NarrativeInput
 
     /// <summary>Largest process by private bytes (summed by name), if known.</summary>
     public (string Name, double Bytes)? TopMemory { get; init; }
+
+    /// <summary>The bottleneck classifier's verdict and its one-sentence summary, if available.</summary>
+    public BottleneckVerdict? Bottleneck { get; init; }
+    public string BottleneckSummary { get; init; } = "";
 
     /// <summary>Seconds of history collected so far, regardless of the selected window.</summary>
     public double ObservedSeconds { get; init; }
@@ -70,6 +74,14 @@ public static class Narrative
                 $"CPU is at {Pct(cpu.Current)} and memory at {Pct(mem.Current)} right now. " +
                 "Suggestions need at least 30 seconds of readings.",
                 VerdictTone.Waiting, "Baseline");
+        }
+
+        // A named bottleneck rests on two signals, so it outranks a single high reading.
+        if (input.Bottleneck is { State: not (BottleneckState.Idle or BottleneckState.InsufficientEvidence) } b)
+        {
+            return new Verdict(b.Headline + ".",
+                $"{input.BottleneckSummary} Over {window}, CPU averaged {Pct(cpu.Mean)} and memory {Pct(mem.Mean)}.".TrimStart(),
+                VerdictTone.Review, "Review");
         }
 
         bool memAdvice = input.Advice.Any(a => a.Id == "memory");

@@ -18,7 +18,7 @@
     <!-- Runs as a normal user; no elevation requested (plan 1.3). -->
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <SelfContained>false</SelfContained>
-    <Version>0.2.0</Version>
+    <Version>0.3.0</Version>
     <Product>Local Pulse</Product>
     <Company>Local Pulse</Company>
 

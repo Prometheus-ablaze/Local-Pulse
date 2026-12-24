@@ -79,10 +79,10 @@ public sealed class ProcessCollector
                 }
                 current[key] = cpuSeconds;
 
-                // Reading MainModule enumerates the target's modules, so do it once per process.
+                // The path is the app's identity for grouping, and it is read once per process.
                 if (!_paths.TryGetValue(key, out var path))
                 {
-                    try { path = proc.MainModule?.FileName; } catch { /* 32/64-bit or access mismatch */ }
+                    try { path = NativeProcess.TryGetImagePath(proc.Id); } catch { /* stays unknown */ }
                 }
                 paths[key] = path;
 

@@ -1,4 +1,5 @@
-using LocalPulse.Core.Analytics;
+using LocalPulse.Core.Analysis;
+using LocalPulse.Core.Attribution;
 using LocalPulse.Core.Rules;
 using LocalPulse.Core.Telemetry;
 using Xunit;
@@ -70,59 +71,42 @@ public class SeriesStatsTests
     }
 }
 
-public class ProcessGroupingTests
+public class AppIdentityTests
 {
-    private static readonly DateTimeOffset Now = DateTimeOffset.FromUnixTimeSeconds(1_000_000);
-
-    private static ProcessSample P(int pid, string name, double? cpu, double? priv, double ws) => new()
-    {
-        Pid = pid,
-        Name = name,
-        Cpu = cpu is { } c ? Metric.Valid(c, "percent", "t", Now, TimeSpan.Zero) : Metric.WarmingUp("percent", "t", Now, TimeSpan.Zero),
-        PrivateBytes = priv is { } p ? Metric.Valid(p, "bytes", "t", Now, TimeSpan.Zero) : Metric.AccessDenied("bytes", "t", Now, TimeSpan.Zero),
-        WorkingSet = Metric.Valid(ws, "bytes", "t", Now, TimeSpan.Zero),
-    };
+    private static ProcessSample P(int pid, string name, string? path) => new() { Pid = pid, Name = name, ExecutablePath = path };
 
     [Fact]
-    public void Groups_by_name_case_insensitively_and_sums_usable_values()
+    public void Same_file_name_in_different_folders_stays_two_apps_with_distinct_names()
     {
-        var groups = ProcessGrouping.ByName(new[]
+        var names = AppGrouper.GroupForDisplay(new[]
         {
-            P(1, "chrome", 2.0, 100, 300),
-            P(2, "Chrome", null, 50, 200),
-            P(3, "code", null, null, 400),
-        }).ToDictionary(g => g.Name.ToLowerInvariant());
+            P(1, "node", @"C:\Program Files\nodejs\node.exe"),
+            P(2, "node", @"C:\Tools\editor\node.exe"),
+            P(3, "node", null),
+        }).Select(g => g.DisplayName).OrderBy(n => n, StringComparer.Ordinal).ToArray();
 
-        Assert.Equal(2, groups["chrome"].Instances);
-        Assert.Equal(2.0, groups["chrome"].CpuPercent);
-        Assert.Equal(150, groups["chrome"].PrivateBytes);
-        Assert.Equal(500, groups["chrome"].WorkingSetBytes);
-
-        // No usable CPU or private bytes: stays null rather than becoming zero.
-        Assert.Null(groups["code"].CpuPercent);
-        Assert.Null(groups["code"].PrivateBytes);
+        Assert.Equal(new[] { "Node (editor)", "Node (nodejs)", "node (path unknown)" }, names);
     }
-}
-
-public class SelfExclusionTests
-{
-    private static readonly DateTimeOffset Now = DateTimeOffset.FromUnixTimeSeconds(1_000_000);
 
     [Fact]
-    public void Excluded_pid_never_ranks_even_when_it_is_the_largest()
+    public void Folder_names_that_also_clash_use_more_of_the_path()
     {
-        ProcessSample P(int pid, string name, double priv) => new()
+        var names = AppGrouper.GroupForDisplay(new[]
         {
-            Pid = pid, Name = name,
-            PrivateBytes = Metric.Valid(priv, "bytes", "t", Now, TimeSpan.Zero),
-            WorkingSet = Metric.Valid(priv, "bytes", "t", Now, TimeSpan.Zero),
-        };
+            P(1, "node", @"C:\a\bin\node.exe"),
+            P(2, "node", @"C:\b\bin\node.exe"),
+        }).Select(g => g.DisplayName).OrderBy(n => n, StringComparer.Ordinal).ToArray();
 
-        var groups = ProcessGrouping.ByName(new[] { P(42, "LocalPulse", 900), P(7, "chrome", 300) }, excludePid: 42);
+        Assert.Equal(new[] { @"Node (a\bin)", @"Node (b\bin)" }, names);
+    }
 
-        var top = groups.OrderByDescending(g => g.PrivateBytes).First();
-        Assert.Equal("chrome", top.Name);
-        Assert.DoesNotContain(groups, g => g.Name == "LocalPulse");
+    [Fact]
+    public void Collector_reads_real_executable_paths_on_Windows()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var (processes, _) = new LocalPulse.Core.Collection.ProcessCollector().Collect(DateTimeOffset.Now, TimeSpan.FromSeconds(10));
+        var self = processes.Single(p => p.Pid == Environment.ProcessId);
+        Assert.Equal(Environment.ProcessPath, self.ExecutablePath, ignoreCase: true);
     }
 }
 
@@ -191,6 +175,20 @@ public class NarrativeTests
         Assert.Equal(VerdictTone.Calm, v.Tone);
         Assert.Equal("Over the last 3 minutes, CPU averaged 14% and memory 58%. code is the busiest app at 6.2% of the whole PC.", v.Detail);
         Assert.DoesNotContain("faster", v.Detail + v.Headline, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void A_named_bottleneck_leads_the_headline()
+    {
+        var v = Narrative.Summarize(new NarrativeInput
+        {
+            WindowSeconds = 360, ObservedSeconds = 360, Cpu = Stats(20, 40), Memory = Stats(92, 95),
+            Advice = new[] { Advice("memory") },
+            Bottleneck = new BottleneckVerdict(BottleneckState.MemoryPressured, "Memory is under pressure", Array.Empty<string>(), DateTimeOffset.UnixEpoch),
+            BottleneckSummary = "Memory is the tightest resource and has been for 2 minutes.",
+        });
+        Assert.Equal("Memory is under pressure.", v.Headline);
+        Assert.StartsWith("Memory is the tightest resource", v.Detail);
     }
 
     [Theory]

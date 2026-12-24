@@ -1,0 +1,91 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Build
+        run: dotnet build LocalPulse.sln -c Release
+      - name: Test
+        run: dotnet test LocalPulse.sln -c Release --no-build
+
+  linux-core:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Test Core
+        run: dotnet test tests/LocalPulse.Tests
+
+  # Renders every tab in both palettes from live readings, so a UI change can be reviewed
+  # as pictures. Fails on a crash or on any data-binding error.
+  screenshots:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Build
+        run: dotnet build src/LocalPulse.App -c Release
+      - name: Render each tab
+        shell: pwsh
+        run: |
+          $out = Join-Path $PWD 'screenshots'
+          $exe = 'src/LocalPulse.App/bin/Release/net8.0-windows/win-x64/LocalPulse.exe'
+          $p = Start-Process $exe -ArgumentList '--screenshots', $out -PassThru
+          if (-not $p.WaitForExit(180000)) { $p.Kill(); throw 'Timed out' }
+          Get-ChildItem $out -Filter *.txt | ForEach-Object { Get-Content $_ -TotalCount 60 }
+          if ($p.ExitCode -ne 0) { throw "Exit code $($p.ExitCode)" }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots
+          path: screenshots
+
+  # Local Pulse's own memory with the dashboard open and then in the tray, next to main.
+  # Informational: runner numbers vary, so nothing here fails the build.
+  memory:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: head
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          path: base
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - name: Build both
+        run: |
+          dotnet build base/src/LocalPulse.App -c Release
+          dotnet build head/src/LocalPulse.App -c Release
+      - name: Measure
+        shell: pwsh
+        run: |
+          '| Build | Window open, private MiB | In tray, private MiB | In tray, working set MiB |', '|---|---|---|---|' | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
+          foreach ($side in 'base', 'head', 'base', 'head') {
+            $p = Start-Process "$side/src/LocalPulse.App/bin/Release/net8.0-windows/win-x64/LocalPulse.exe" -PassThru
+            Start-Sleep 45
+            $p.Refresh(); $open = $p.PrivateMemorySize64 / 1MB
+            if (-not $p.CloseMainWindow()) { Write-Warning "$side had no window to close" }
+            Start-Sleep 25
+            $p.Refresh()
+            '| {0} | {1:0} | {2:0} | {3:0} |' -f $side, $open, ($p.PrivateMemorySize64 / 1MB), ($p.WorkingSet64 / 1MB) | Tee-Object -Append $env:GITHUB_STEP_SUMMARY
+            Stop-Process -Id $p.Id -Force
+            Start-Sleep 2
+          }

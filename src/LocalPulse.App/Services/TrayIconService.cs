@@ -1,6 +1,7 @@
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Windows.Forms;
+using LocalPulse.Core.Analysis;
 
 namespace LocalPulse.App.Services;
 
@@ -16,7 +17,13 @@ public sealed class TrayIconService : IDisposable
 {
     private readonly NotifyIcon _icon;
     private readonly ToolStripMenuItem _startupItem;
-    private readonly Icon _generatedIcon;
+    private Icon _generatedIcon;
+    private string _tintHex = NormalTint;
+
+    // Tray tints by verdict: green = no constraint, amber = a bottleneck, grey = not enough evidence.
+    private const string NormalTint = "#226343";
+    private const string NoticeTint = "#B7791F";
+    private const string UnknownTint = "#7A847E";
 
     public event Action? OpenRequested;
     public event Action? ExitRequested;
@@ -24,7 +31,7 @@ public sealed class TrayIconService : IDisposable
 
     public TrayIconService(bool startWithWindows)
     {
-        _generatedIcon = BuildIcon();
+        _generatedIcon = BuildIcon(_tintHex);
 
         var menu = new ContextMenuStrip();
 
@@ -53,7 +60,7 @@ public sealed class TrayIconService : IDisposable
         {
             Icon = _generatedIcon,
             Visible = true,
-            Text = "Local Pulse — local resource monitor",
+            Text = "Local Pulse",
             ContextMenuStrip = menu,
         };
         _icon.DoubleClick += (_, _) => OpenRequested?.Invoke();
@@ -69,15 +76,43 @@ public sealed class TrayIconService : IDisposable
         if (_startupItem.Checked != enabled) _startupItem.Checked = enabled;
     }
 
-    /// <summary>Draw a 32x32 pulse-line glyph on the app's green, as a tray icon.</summary>
-    private static Icon BuildIcon()
+    /// <summary>
+    /// Show the current verdict: tooltip text (max 63 characters, the NotifyIcon limit)
+    /// and an icon tint by state. The icon is only redrawn when the tint changes.
+    /// </summary>
+    public void SetVerdict(BottleneckVerdict? verdict)
+    {
+        var state = verdict?.State;
+        var text = state is null or BottleneckState.InsufficientEvidence
+            ? "Local Pulse: still gathering readings"
+            : $"Local Pulse: {verdict!.Headline}";
+        if (text.Length > 63) text = text[..62] + "…";
+        if (_icon.Text != text) _icon.Text = text;
+
+        string tint = state switch
+        {
+            null or BottleneckState.InsufficientEvidence => UnknownTint,
+            BottleneckState.Idle => NormalTint,
+            _ => NoticeTint,
+        };
+        if (tint == _tintHex) return;
+
+        var old = _generatedIcon;
+        _generatedIcon = BuildIcon(tint);
+        _tintHex = tint;
+        _icon.Icon = _generatedIcon;
+        old.Dispose();
+    }
+
+    /// <summary>Draw a 32x32 pulse-line glyph on the given tint, as a tray icon.</summary>
+    private static Icon BuildIcon(string tintHex)
     {
         using var bmp = new Bitmap(32, 32);
         using (var g = Graphics.FromImage(bmp))
         {
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.Clear(Color.Transparent);
-            using var bg = new SolidBrush(ColorTranslator.FromHtml("#226343"));
+            using var bg = new SolidBrush(ColorTranslator.FromHtml(tintHex));
             g.FillEllipse(bg, 1, 1, 30, 30);
 
             using var pen = new Pen(Color.White, 2.4f)
@@ -94,11 +129,20 @@ public sealed class TrayIconService : IDisposable
             g.DrawLines(pen, pts);
         }
 
+        // Icon.FromHandle does not own the handle, so the clone is what we keep and the
+        // original has to be destroyed here. Without that, every tint change leaks one.
         IntPtr hIcon = bmp.GetHicon();
-        using var temp = Icon.FromHandle(hIcon);
-        // Clone so we own a managed copy and can free the GDI handle.
-        return (Icon)temp.Clone();
+        try
+        {
+            using var temp = Icon.FromHandle(hIcon);
+            return (Icon)temp.Clone();
+        }
+        finally { DestroyIcon(hIcon); }
     }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll", SetLastError = true)]
+    [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+    private static extern bool DestroyIcon(IntPtr handle);
 
     public void Dispose()
     {

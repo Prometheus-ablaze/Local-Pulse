@@ -1,5 +1,4 @@
 using System.Management;
-using System.Text.RegularExpressions;
 using LocalPulse.Core.Telemetry;
 
 namespace LocalPulse.Core.Collection;
@@ -11,8 +10,8 @@ namespace LocalPulse.Core.Collection;
 /// Every WMI/CIM query is run on a worker task with a bounded timeout (plan 2.4).
 /// WMI calls can stall under COM/apartment pressure; a stalled query is abandoned,
 /// recorded as an issue, and never blocks the monitor. Hardware names are cached on
-/// first success. GPU busy% is computed as the original did: group engine instances
-/// by engine type (stripping "pid_N_"), sum utilization per group, take the peak.
+/// first success. GPU busy% is computed by <see cref="GpuAggregation"/>: group engine
+/// instances by engine type (stripping "pid_N_"), sum utilization per group, take the peak.
 /// </summary>
 public sealed class DetailCollector : IDisposable
 {
@@ -21,7 +20,6 @@ public sealed class DetailCollector : IDisposable
     private readonly ProcessCollector _processes = new();
     private HardwareInfo? _hardware;
     private readonly List<string> _staticIssues = new();
-    private static readonly Regex EnginePidPrefix = new(@"^pid_\d+_", RegexOptions.Compiled);
 
     public DetailSnapshot Collect(DateTimeOffset now, TimeSpan interval)
     {
@@ -45,31 +43,73 @@ public sealed class DetailCollector : IDisposable
     }
 
     /// <summary>
+    /// Queries whose worker task is still running. A timed-out WMI task cannot be cancelled,
+    /// so instead of stacking a new task every tick we refuse to start another one for the
+    /// same query until the previous one has finished (plan T3: no WMI task leak).
+    /// </summary>
+    private static readonly Dictionary<string, Task> InFlight = new();
+    private static readonly object InFlightLock = new();
+
+    /// <summary>
     /// Run a CIM query on a worker thread, projecting each row with <paramref name="project"/>,
     /// and give up after <see cref="QueryTimeout"/>. Returns null on timeout or failure so
-    /// callers can record an availability issue rather than block.
+    /// callers can record an availability issue rather than block. If the previous run of the
+    /// same query is still in flight, no new task is started: returns null and records that
+    /// the query is still busy in <paramref name="issues"/>.
     /// </summary>
-    private static List<T>? RunQuery<T>(string query, Func<ManagementBaseObject, T?> project) where T : class
+    private static List<T>? RunQuery<T>(string query, Func<ManagementBaseObject, T?> project, List<string>? issues = null) where T : class
+        => RunGuarded(query, issues, () =>
+        {
+            var rows = new List<T>();
+            using var searcher = new ManagementObjectSearcher(query);
+            using var collection = searcher.Get();
+            foreach (ManagementBaseObject mo in collection)
+            {
+                using (mo)
+                {
+                    var projected = project(mo);
+                    if (projected is not null) rows.Add(projected);
+                }
+            }
+            return rows;
+        });
+
+    /// <summary>Same as <see cref="RunQuery{T}"/> but projects value types (e.g. tuples, doubles).</summary>
+    private static List<T>? RunQueryStruct<T>(string query, Func<ManagementBaseObject, T> project, List<string>? issues = null) where T : struct
+        => RunGuarded(query, issues, () =>
+        {
+            var rows = new List<T>();
+            using var searcher = new ManagementObjectSearcher(query);
+            using var collection = searcher.Get();
+            foreach (ManagementBaseObject mo in collection)
+            {
+                using (mo) rows.Add(project(mo));
+            }
+            return rows;
+        });
+
+    /// <summary>
+    /// Start <paramref name="work"/> for <paramref name="key"/> unless a previous run is still
+    /// in flight, then wait up to <see cref="QueryTimeout"/>. Public so tests can exercise
+    /// the in-flight guard without WMI.
+    /// </summary>
+    public static List<T>? RunGuarded<T>(string key, List<string>? issues, Func<List<T>> work, TimeSpan? timeout = null)
     {
+        Task<List<T>> task;
+        lock (InFlightLock)
+        {
+            if (InFlight.TryGetValue(key, out var previous) && !previous.IsCompleted)
+            {
+                issues?.Add($"WMI query still busy from an earlier attempt: {Describe(key)}");
+                return null;
+            }
+            task = Task.Run(work);
+            InFlight[key] = task;
+        }
+
         try
         {
-            var task = Task.Run(() =>
-            {
-                var rows = new List<T>();
-                using var searcher = new ManagementObjectSearcher(query);
-                using var collection = searcher.Get();
-                foreach (ManagementBaseObject mo in collection)
-                {
-                    using (mo)
-                    {
-                        var projected = project(mo);
-                        if (projected is not null) rows.Add(projected);
-                    }
-                }
-                return rows;
-            });
-
-            return task.Wait(QueryTimeout) ? task.Result : null;
+            return task.Wait(timeout ?? QueryTimeout) ? task.Result : null;
         }
         catch
         {
@@ -77,29 +117,14 @@ public sealed class DetailCollector : IDisposable
         }
     }
 
-    /// <summary>Same as <see cref="RunQuery{T}"/> but projects value types (e.g. doubles).</summary>
-    private static List<T>? RunQueryStruct<T>(string query, Func<ManagementBaseObject, T> project) where T : struct
+    /// <summary>Short label for a query: the WMI class after FROM, or the whole key.</summary>
+    private static string Describe(string query)
     {
-        try
-        {
-            var task = Task.Run(() =>
-            {
-                var rows = new List<T>();
-                using var searcher = new ManagementObjectSearcher(query);
-                using var collection = searcher.Get();
-                foreach (ManagementBaseObject mo in collection)
-                {
-                    using (mo) rows.Add(project(mo));
-                }
-                return rows;
-            });
-
-            return task.Wait(QueryTimeout) ? task.Result : null;
-        }
-        catch
-        {
-            return null;
-        }
+        var idx = query.IndexOf(" FROM ", StringComparison.OrdinalIgnoreCase);
+        if (idx < 0) return query;
+        var rest = query[(idx + 6)..].Trim();
+        var space = rest.IndexOf(' ');
+        return space < 0 ? rest : rest[..space];
     }
 
     private HardwareInfo EnsureHardware(List<string> issues)
@@ -111,12 +136,12 @@ public sealed class DetailCollector : IDisposable
         }
 
         var cpuRows = RunQuery("SELECT Name FROM Win32_Processor",
-            mo => mo["Name"]?.ToString()?.Trim());
+            mo => mo["Name"]?.ToString()?.Trim(), issues);
         string? cpu = cpuRows?.FirstOrDefault(s => !string.IsNullOrWhiteSpace(s));
         if (cpuRows is null) _staticIssues.Add("CPU model unavailable");
 
         var gpuRows = RunQuery("SELECT Name FROM Win32_VideoController",
-            mo => mo["Name"]?.ToString()?.Trim());
+            mo => mo["Name"]?.ToString()?.Trim(), issues);
         if (gpuRows is null) _staticIssues.Add("GPU names unavailable");
         var gpus = (gpuRows ?? new List<string?>())
             .Where(s => !string.IsNullOrWhiteSpace(s))
@@ -167,30 +192,16 @@ public sealed class DetailCollector : IDisposable
     {
         var rows = RunQueryStruct(
             "SELECT Name, UtilizationPercentage FROM Win32_PerfFormattedData_GPUPerformanceCounters_GPUEngine",
-            mo =>
-            {
-                var rawName = mo["Name"]?.ToString() ?? string.Empty;
-                var engine = EnginePidPrefix.Replace(rawName, string.Empty);
-                return (engine, util: ToDouble(mo["UtilizationPercentage"]));
-            });
+            mo => (Name: mo["Name"]?.ToString() ?? string.Empty, Utilization: ToDouble(mo["UtilizationPercentage"])),
+            issues);
 
-        if (rows is null)
+        var peak = rows is null ? null : GpuAggregation.BusiestEngine(rows);
+        if (peak is not { } value)
         {
             issues.Add("GPU activity counter unavailable");
             return Metric.Unavailable("percent", "GPUEngine counter", now, interval);
         }
-        if (rows.Count == 0)
-        {
-            issues.Add("GPU activity counter unavailable");
-            return Metric.Unavailable("percent", "GPUEngine counter", now, interval);
-        }
-
-        var groups = new Dictionary<string, double>();
-        foreach (var (engine, util) in rows)
-            groups[engine] = groups.TryGetValue(engine, out var acc) ? acc + util : util;
-
-        double peak = groups.Count > 0 ? groups.Values.Max() : 0;
-        return Metric.Valid(Math.Clamp(peak, 0, 100), "percent", "GPUEngine counter", now, interval);
+        return Metric.Valid(value, "percent", "GPUEngine counter", now, interval);
     }
 
     private static double ToDouble(object? value)
