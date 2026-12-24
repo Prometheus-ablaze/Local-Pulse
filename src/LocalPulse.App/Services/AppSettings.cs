@@ -21,6 +21,9 @@ public sealed class AppSettings
     /// <summary>Chart and statistics window in seconds: 60, 180 or 360.</summary>
     public int WindowSeconds { get; set; } = 360;
 
+    /// <summary>Save readings to this PC as they are captured (14 days). On unless the user turns it off.</summary>
+    public bool RecordReadings { get; set; } = true;
+
     /// <summary>Opt-in: keep a local hourly history (30 days) to compare each hour with this PC's normal range.</summary>
     public bool RecordHourlyHistory { get; set; }
 

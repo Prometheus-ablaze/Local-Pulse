@@ -14,6 +14,7 @@ public static class AppPaths
 
     public static string SettingsFile => Path.Combine(Root, "settings.json");
     public static string SessionsDir => Path.Combine(Root, "sessions");
+    public static string RecordingsDir => Path.Combine(Root, "recordings");
     public static string BaselineDir => Path.Combine(Root, "baseline");
     public static string ActionLogFile => Path.Combine(Root, "actions.log.json");
 

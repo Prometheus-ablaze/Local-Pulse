@@ -12,7 +12,7 @@ namespace LocalPulse.App.Services;
 /// <summary>
 /// Developer mode: <c>LocalPulse.exe --screenshots &lt;folder&gt;</c> renders every tab in both
 /// palettes from live readings and exits. CI uses it so a change can be reviewed as pictures.
-/// It reads no settings, writes only PNG files to that folder, and shows no tray icon.
+/// It reads no settings, writes only to that folder, and shows no tray icon.
 /// </summary>
 public static class ScreenshotRunner
 {
@@ -38,7 +38,8 @@ public static class ScreenshotRunner
             foreach (bool dark in new[] { false, true })
             {
                 ThemeService.Load(dark);
-                using var vm = new DashboardViewModel(monitor);
+                using var vm = new DashboardViewModel(monitor) { RecordingsDirectory = Path.Combine(folder, "recordings") };
+                vm.RecordReadings = true;
                 var window = new MainWindow(vm) { ShowActivated = false };
                 window.Show();
                 for (int tab = 0; tab < Names.Length; tab++)

@@ -3,6 +3,7 @@ using LocalPulse.Core.Analysis;
 using LocalPulse.Core.Attribution;
 using LocalPulse.Core.Baseline;
 using LocalPulse.Core.Experiments;
+using LocalPulse.Core.Recording;
 using LocalPulse.Core.Rules;
 using LocalPulse.Core.Telemetry;
 
@@ -85,6 +86,30 @@ public sealed class MonitorService : IAsyncDisposable
     private string? _experimentError;
     private BaselineTracker? _baseline;
     private string? _baselineError;
+    private ReadingRecorder? _recorder;
+    private string? _recorderError;
+    private double? _selfPrivateBytes;
+
+    /// <summary>Start saving readings to <paramref name="directory"/> as they are captured (local only).</summary>
+    public void EnableRecording(string directory)
+    {
+        var recorder = new ReadingRecorder(directory);
+        lock (_featureLock) { _recorder = recorder; _recorderError = null; }
+    }
+
+    /// <summary>Stop saving. Rows still in memory are written first; nothing is deleted.</summary>
+    public void DisableRecording()
+    {
+        ReadingRecorder? old;
+        lock (_featureLock) { old = _recorder; _recorder = null; _recorderError = null; }
+        old?.Flush(_clock());
+    }
+
+    /// <summary>What has been saved so far; null while recording is off.</summary>
+    public RecordingStatus? Recording
+    {
+        get { lock (_featureLock) return _recorder?.Status; }
+    }
 
     /// <summary>True while the opt-in hourly history is being recorded.</summary>
     public bool BaselineEnabled
@@ -197,13 +222,27 @@ public sealed class MonitorService : IAsyncDisposable
         IReadOnlyList<AppGroup> groups;
         ExperimentSession? experiment;
         BaselineTracker? baseline;
+        ReadingRecorder? recorder;
+        double? gpu = null, self;
         lock (_featureLock)
         {
+            recorder = _recorder;
+            self = _selfPrivateBytes;
+            // GPU arrives on the slow cadence; a value older than two passes is not current.
+            if (_gpuHistory.Count > 0 && now - _gpuHistory.Last().Time <= SlowInterval * 2) gpu = _gpuHistory.Last().Gpu;
             _verdict = verdict;
             _verdictError = verdictError;
             groups = _groups;
             experiment = _experiment;
             baseline = _baseline;
+        }
+
+        if (recorder is not null)
+        {
+            string? err = null;
+            try { recorder.Add(sample, gpu, verdict?.State, self); }
+            catch (Exception ex) { err = $"Saving readings failed ({ex.Message})"; }
+            lock (_featureLock) if (ReferenceEquals(_recorder, recorder)) _recorderError = err;
         }
 
         if (baseline is not null)
@@ -268,13 +307,18 @@ public sealed class MonitorService : IAsyncDisposable
             catch (Exception ex) { ledgerError = $"App grouping unavailable ({ex.Message})"; }
 
             double? gpu = snapshot.Gpu.IsUsable ? snapshot.Gpu.Value : null;
+            var self = snapshot.Processes.FirstOrDefault(p => p.Pid == Environment.ProcessId)?.PrivateBytes;
+            ReadingRecorder? recorder;
             lock (_featureLock)
             {
+                recorder = _recorder;
+                _selfPrivateBytes = self is { IsUsable: true } ? self.Value.Value : null;
                 _groups = groups;
                 _ledgerError = ledgerError;
                 _gpuHistory.Enqueue((now, gpu));
                 while (_gpuHistory.Count > GpuHistoryLimit) _gpuHistory.Dequeue();
             }
+            recorder?.AddApps(groups, now);
         }
         catch (Exception ex)
         {
@@ -316,7 +360,7 @@ public sealed class MonitorService : IAsyncDisposable
         BottleneckVerdict? verdict;
         IReadOnlyList<AppGroup> apps;
         (DateTimeOffset, double?)[] gpuHistory;
-        string? ledgerError, experimentError, baselineError;
+        string? ledgerError, experimentError, baselineError, recorderError;
         BaselineTracker? baselineTracker;
         lock (_featureLock)
         {
@@ -328,8 +372,10 @@ public sealed class MonitorService : IAsyncDisposable
             experimentError = _experimentError;
             baselineTracker = _baseline;
             baselineError = _baselineError;
+            recorderError = _recorderError;
         }
         if (baselineError is not null) notes.Add(baselineError);
+        if (recorderError is not null) notes.Add(recorderError);
 
         BaselineInsight? baselineInsight = null;
         if (baselineTracker is not null)
@@ -392,6 +438,7 @@ public sealed class MonitorService : IAsyncDisposable
         BaselineTracker? baseline;
         lock (_featureLock) baseline = _baseline;
         baseline?.Flush();
+        DisableRecording(); // writes what is still in memory
         _cts?.Dispose();
         _system.Dispose();
         _detail.Dispose();

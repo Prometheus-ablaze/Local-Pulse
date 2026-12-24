@@ -108,13 +108,9 @@
                     <ColumnDefinition Width="82" />
                 </Grid.ColumnDefinitions>
                 <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,0,12,0" />
-                <Rectangle Grid.Column="1" Height="12" RadiusX="2" RadiusY="2" HorizontalAlignment="Stretch"
-                           VerticalAlignment="Center" RenderTransformOrigin="0,0.5">
-                    <Rectangle.RenderTransform>
-                        <ScaleTransform ScaleX="{Binding Fraction}" />
-                    </Rectangle.RenderTransform>
-                    <Rectangle.Style>
-                        <Style TargetType="Rectangle">
+                <c:Bar Grid.Column="1" Height="12" VerticalAlignment="Center" Fraction="{Binding Fraction}">
+                    <c:Bar.Style>
+                        <Style TargetType="c:Bar">
                             <Setter Property="Fill" Value="{StaticResource BarMuted}" />
                             <Style.Triggers>
                                 <DataTrigger Binding="{Binding IsLead}" Value="True">
@@ -122,8 +118,8 @@
                                 </DataTrigger>
                             </Style.Triggers>
                         </Style>
-                    </Rectangle.Style>
-                </Rectangle>
+                    </c:Bar.Style>
+                </c:Bar>
                 <TextBlock Grid.Column="2" Text="{Binding Value}" Style="{StaticResource Number}" FontSize="14" />
             </Grid>
         </DataTemplate>
@@ -511,12 +507,7 @@
                                             <DataGridTemplateColumn.CellTemplate>
                                                 <DataTemplate>
                                                     <Grid Height="22">
-                                                        <Rectangle Fill="{StaticResource BarMuted}" Opacity="0.55" RadiusX="2" RadiusY="2"
-                                                                   HorizontalAlignment="Stretch" RenderTransformOrigin="0,0.5">
-                                                            <Rectangle.RenderTransform>
-                                                                <ScaleTransform ScaleX="{Binding CpuFraction}" />
-                                                            </Rectangle.RenderTransform>
-                                                        </Rectangle>
+                                                        <c:Bar Fill="{StaticResource BarMuted}" Opacity="0.55" Fraction="{Binding CpuFraction}" />
                                                         <TextBlock Text="{Binding CpuDisplay}" Style="{StaticResource CellNumber}" Margin="0,0,6,0" />
                                                     </Grid>
                                                 </DataTemplate>
@@ -527,12 +518,7 @@
                                             <DataGridTemplateColumn.CellTemplate>
                                                 <DataTemplate>
                                                     <Grid Height="22">
-                                                        <Rectangle Fill="{StaticResource BarMuted}" Opacity="0.55" RadiusX="2" RadiusY="2"
-                                                                   HorizontalAlignment="Stretch" RenderTransformOrigin="0,0.5">
-                                                            <Rectangle.RenderTransform>
-                                                                <ScaleTransform ScaleX="{Binding PrivateFraction}" />
-                                                            </Rectangle.RenderTransform>
-                                                        </Rectangle>
+                                                        <c:Bar Fill="{StaticResource BarMuted}" Opacity="0.55" Fraction="{Binding PrivateFraction}" />
                                                         <TextBlock Text="{Binding PrivateDisplay}" Style="{StaticResource CellNumber}" Margin="0,0,6,0" />
                                                     </Grid>
                                                 </DataTemplate>
@@ -568,11 +554,7 @@
                                     </StackPanel>
                                     <Grid Height="14">
                                         <Border Background="{StaticResource Track}" CornerRadius="3" />
-                                        <Border Background="{StaticResource Trace}" CornerRadius="3" HorizontalAlignment="Stretch" RenderTransformOrigin="0,0.5">
-                                            <Border.RenderTransform>
-                                                <ScaleTransform ScaleX="{Binding PhysicalFraction}" />
-                                            </Border.RenderTransform>
-                                        </Border>
+                                        <c:Bar Fill="{StaticResource Trace}" Fraction="{Binding PhysicalFraction}" />
                                     </Grid>
                                     <Grid Margin="0,8,0,0">
                                         <TextBlock Style="{StaticResource Caption}" FontSize="13">
@@ -592,11 +574,7 @@
                                     </StackPanel>
                                     <Grid Height="14">
                                         <Border Background="{StaticResource Track}" CornerRadius="3" />
-                                        <Border Background="{StaticResource Trace}" CornerRadius="3" HorizontalAlignment="Stretch" RenderTransformOrigin="0,0.5">
-                                            <Border.RenderTransform>
-                                                <ScaleTransform ScaleX="{Binding CommitFraction}" />
-                                            </Border.RenderTransform>
-                                        </Border>
+                                        <c:Bar Fill="{StaticResource Trace}" Fraction="{Binding CommitFraction}" />
                                     </Grid>
                                     <Grid Margin="0,8,0,0">
                                         <TextBlock Style="{StaticResource Caption}" FontSize="13">
@@ -667,21 +645,18 @@
                                                        VerticalAlignment="Center" />
                                             <Grid Grid.Column="1" Height="18">
                                                 <Border Background="{StaticResource Track}" CornerRadius="3" />
-                                                <Border CornerRadius="3" HorizontalAlignment="Stretch" RenderTransformOrigin="0,0.5">
-                                                    <Border.RenderTransform>
-                                                        <ScaleTransform ScaleX="{Binding UsedFraction}" />
-                                                    </Border.RenderTransform>
-                                                    <Border.Style>
-                                                        <Style TargetType="Border">
-                                                            <Setter Property="Background" Value="{StaticResource BarMuted}" />
+                                                <c:Bar Fraction="{Binding UsedFraction}">
+                                                    <c:Bar.Style>
+                                                        <Style TargetType="c:Bar">
+                                                            <Setter Property="Fill" Value="{StaticResource BarMuted}" />
                                                             <Style.Triggers>
                                                                 <DataTrigger Binding="{Binding IsLow}" Value="True">
-                                                                    <Setter Property="Background" Value="{StaticResource Signal}" />
+                                                                    <Setter Property="Fill" Value="{StaticResource Signal}" />
                                                                 </DataTrigger>
                                                             </Style.Triggers>
                                                         </Style>
-                                                    </Border.Style>
-                                                </Border>
+                                                    </c:Bar.Style>
+                                                </c:Bar>
                                                 <Grid>
                                                     <Grid.ColumnDefinitions>
                                                         <ColumnDefinition Width="85*" />
@@ -810,6 +785,27 @@
                             <TextBlock Text="The first process reading takes a few seconds." Style="{StaticResource Caption}"
                                        Visibility="{Binding HasReceipts, Converter={StaticResource InverseBoolToVis}}" />
 
+                            <TextBlock Text="Saved readings" Style="{StaticResource BlockTitle}" FontSize="{StaticResource TitleSize}" Margin="0,36,0,0" />
+                            <TextBlock Style="{StaticResource Note}" Margin="0,6,0,0"
+                                       Text="Local Pulse saves each reading, and the largest apps once a minute, as CSV files you can open in Excel. They stay on this PC for 14 days. App names are saved; file paths are not." />
+                            <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                                <CheckBox Style="{StaticResource ToggleChip}" Content="Keep saving readings"
+                                          IsChecked="{Binding RecordReadings, Mode=TwoWay}" />
+                                <Button Style="{StaticResource SecondaryButton}" Content="Open the folder" Margin="8,0,0,0" Click="OnOpenRecordings" />
+                                <Button Style="{StaticResource SecondaryButton}" Content="Delete saved readings" Margin="8,0,0,0" Click="OnDeleteRecordings" />
+                            </StackPanel>
+                            <TextBlock Text="{Binding RecordingStatus}" Margin="0,8,0,0">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock" BasedOn="{StaticResource Caption}">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding RecordingProblem}" Value="True">
+                                                <Setter Property="Foreground" Value="{StaticResource SignalText}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
+
                             <TextBlock Text="Your usual pattern" Style="{StaticResource BlockTitle}" FontSize="{StaticResource TitleSize}" Margin="0,36,0,0" />
                             <TextBlock Text="{Binding BaselineSummary}" Margin="0,6,0,0" MaxWidth="720" HorizontalAlignment="Left" TextWrapping="Wrap" LineHeight="21">
                                 <TextBlock.Style>
@@ -823,10 +819,10 @@
                                 </TextBlock.Style>
                             </TextBlock>
                             <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
-                                <CheckBox Style="{StaticResource ToggleChip}" Content="Record hourly averages on this PC"
+                                <CheckBox Style="{StaticResource ToggleChip}" Content="Learn my usual hours"
                                           IsChecked="{Binding RecordHistory, Mode=TwoWay}"
-                                          ToolTip="Kept for 30 days in your local app data folder. Off unless you turn it on." />
-                                <Button Style="{StaticResource SecondaryButton}" Content="Delete recorded history" Margin="8,0,0,0" Click="OnClearHistoryClick" />
+                                          ToolTip="Keeps hourly averages on this PC for 30 days, to compare each hour with what is normal here." />
+                                <Button Style="{StaticResource SecondaryButton}" Content="Delete hourly averages" Margin="8,0,0,0" Click="OnClearHistoryClick" />
                             </StackPanel>
                             <TextBlock Text="{Binding BaselineStatus}" Style="{StaticResource Caption}" Margin="0,8,0,0" />
 

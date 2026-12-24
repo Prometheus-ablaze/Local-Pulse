@@ -51,7 +51,7 @@ works as a status board:
 | Memory | Physical memory, commit charge against its limit, hard page faults, and the largest apps by private bytes. |
 | Storage | Each drive's used space against the 15% free review line. |
 | Advice | Suggestions with their evidence, confidence, and how to check whether a change helped. |
-| History | CPU time and peak memory per app since Local Pulse started, and an opt-in hourly record that shows what is normal for this PC. |
+| History | CPU time and peak memory per app since Local Pulse started, the readings saved on this PC, and an opt-in hourly record that shows what is normal for this PC. |
 | Test a change | A before/after measurement around one change you make yourself, with a confidence range and a "too noisy to tell" answer. |
 | Data sources | Where each reading comes from and whether Windows is sharing it right now. |
 
@@ -107,8 +107,14 @@ The executable is written under
 Local Pulse suggests manual actions; the current release does **not** clear RAM,
 delete files, change the registry, close apps, or alter power settings. It cannot
 measure temperatures, fan speeds, VRAM, or disk health. All analysis and data stay
-on this PC. Saving a report creates a local JSON file that contains process and
-hardware names — review it before sharing.
+on this PC.
+
+Local Pulse saves its readings as it captures them, to
+`%LOCALAPPDATA%\LocalPulse\recordings`: one CSV of system readings per day (a row every
+3 seconds) and one of the largest apps (once a minute). They contain app names but no file
+paths, are deleted after 14 days, and can be switched off or deleted on the History tab.
+**Save report** writes a fuller JSON file that also contains file paths and hardware names.
+Review either before sharing.
 
 What it deliberately will **not** do (now or later): registry cleaning, forced RAM
 clearing, blanket service disabling, automatic driver installation, overclocking,

@@ -139,6 +139,28 @@ public partial class MainWindow : Window
         if (answer == MessageBoxResult.Yes) _vm.ClearHistory();
     }
 
+    private void OnOpenRecordings(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            Directory.CreateDirectory(_vm.RecordingsDirectory!);
+            Process.Start(new ProcessStartInfo(_vm.RecordingsDirectory!) { UseShellExecute = true });
+        }
+        catch (Exception ex)
+        {
+            System.Windows.MessageBox.Show(this, $"Couldn't open the recordings folder: {ex.Message}", "Local Pulse",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private void OnDeleteRecordings(object sender, RoutedEventArgs e)
+    {
+        var answer = System.Windows.MessageBox.Show(this,
+            "Delete all the readings saved on this PC? This can't be undone.",
+            "Local Pulse", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No);
+        if (answer == MessageBoxResult.Yes) _vm.DeleteRecordings();
+    }
+
     private void OnOpenStorageSettings(object sender, RoutedEventArgs e)
     {
         try { Process.Start(new ProcessStartInfo("ms-settings:storagesense") { UseShellExecute = true }); }

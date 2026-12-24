@@ -297,6 +297,7 @@ public sealed partial class DashboardViewModel : ObservableBase, IDisposable
         UpdateReceipts(snap);
         UpdateExperimentElapsed(snap.Now);
         UpdateBaseline(snap);
+        UpdateRecording();
     }
 
     private void RaiseTabFlags()

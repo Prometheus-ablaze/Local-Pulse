@@ -54,7 +54,13 @@ public partial class App : System.Windows.Application
         _monitor = new MonitorService();
         _monitor.Start();
 
-        _vm = new DashboardViewModel(_monitor, _settings.SelectedTab, _settings.WindowSeconds) { BaselineDirectory = AppPaths.BaselineDir };
+        _vm = new DashboardViewModel(_monitor, _settings.SelectedTab, _settings.WindowSeconds) 
+        {
+            BaselineDirectory = AppPaths.BaselineDir,
+            RecordingsDirectory = AppPaths.RecordingsDir,
+        };
+        _vm.RecordReadings = _settings.RecordReadings; // on unless the user turned it off
+        _vm.RecordReadingsChanged += enabled => { _settings.RecordReadings = enabled; _settings.Save(); };
         _vm.RecordHistory = _settings.RecordHourlyHistory; // opt-in; off unless the user turned it on
         _vm.RecordHistoryChanged += enabled => { _settings.RecordHourlyHistory = enabled; _settings.Save(); };
 

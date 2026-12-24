@@ -89,3 +89,12 @@ jobs:
             Stop-Process -Id $p.Id -Force
             Start-Sleep 2
           }
+      # The runs above never touched a button, so any file here was saved by itself.
+      - name: Readings are saved without being asked
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:LOCALAPPDATA 'LocalPulse/recordings'
+          $files = Get-ChildItem $dir -Filter *.csv
+          foreach ($f in $files) { "$($f.Name): $($f.Length) bytes"; Get-Content $f.FullName -TotalCount 1; Get-Content $f.FullName -Tail 4 }
+          $rows = (Import-Csv ($files | Where-Object Name -like '*-readings.csv' | Select-Object -First 1).FullName).Count
+          if ($rows -lt 20) { throw "Only $rows readings saved" }
